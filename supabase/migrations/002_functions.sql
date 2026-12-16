@@ -25,7 +25,7 @@ create or replace function can_see_area(p_area uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from staff_users
-     where user_id = auth.uid() and (role = 'owner' or area_id = p_area)
+     where user_id = auth.uid() and (role = 'owner' or area_id is null or p_area is null or area_id = p_area)
   )
 $$;
 
@@ -350,52 +350,129 @@ end $$;
 
 -- ============ البدلاء ============
 
--- المرشحين لشيفت، مترتبين. الشروط الإلزامية فلتر، والتفضيلات ترتيب.
-create or replace function replacement_candidates(p_request uuid)
-returns table (guard_id uuid, name text, phone text, channel text, is_floater boolean, preferred boolean, same_area boolean)
+-- ============ الشروط ============
+
+create or replace function edu_level(v text) returns int language sql immutable as $$
+  select case v when 'literate' then 1 when 'diploma' then 2 when 'university' then 3 else 0 end $$;
+create or replace function edu_label(v text) returns text language sql immutable as $$
+  select case v when 'none' then 'بدون' when 'literate' then 'يقرا ويكتب' when 'diploma' then 'دبلوم / متوسط'
+                when 'university' then 'عالي' else '—' end $$;
+
+-- أسباب إن الفرد مايروحش الموقع (فاضية = ينفع). نفس القواعد في docs/js/domain/eligibility.js
+create or replace function site_reasons(g guards, st sites, p_day date) returns text[]
 language plpgsql stable security definer set search_path = public as $$
-declare r replacement_requests; a assignments; st sites; s settings; v_kind text; v_dow int; v_day date;
+declare r text[] := '{}'; v_age int; s settings; l guard_sites; v_missing text[];
+begin
+  select * into s from settings where id = 1;
+  select * into l from guard_sites where guard_id = g.id and site_id = st.id;
+  if st.min_education is not null and edu_level(g.education) < edu_level(st.min_education) then
+    r := array_append(r, 'المؤهل أقل من ' || edu_label(st.min_education));
+  end if;
+  if st.military_required and coalesce(g.military, '') not in ('done', 'exempt') then
+    r := array_append(r, 'مش مخلّص جيش');
+  end if;
+  if (st.min_age is not null or st.max_age is not null) and g.birth_year is null then
+    r := array_append(r, 'السن مش متسجّل');
+  else
+    v_age := extract(year from p_day)::int - g.birth_year;
+    if st.min_age is not null and v_age < st.min_age then r := array_append(r, format('سنه %s (أقل من %s)', v_age, st.min_age)); end if;
+    if st.max_age is not null and v_age > st.max_age then r := array_append(r, format('سنه %s (أكبر من %s)', v_age, st.max_age)); end if;
+  end if;
+  if st.record_required then
+    if g.record_date is null then r := array_append(r, 'الفيش مش متسجّل');
+    elsif not g.record_clean then r := array_append(r, 'الفيش مش سليم');
+    elsif g.record_date + make_interval(months => s.record_valid_months) < p_day then r := array_append(r, 'الفيش منتهي');
+    end if;
+  end if;
+  select array_agg(q) into v_missing from unnest(st.requirements) q where not (q = any(g.qualifications));
+  if v_missing is not null then r := array_append(r, 'ناقصه: ' || array_to_string(v_missing, '، ')); end if;
+  if st.permit_required then
+    if l.permit_until is null then r := array_append(r, 'مفيش تصريح');
+    elsif l.permit_until < p_day then r := array_append(r, 'التصريح انتهى');
+    end if;
+  end if;
+  if coalesce(l.blocked, false) then r := array_append(r, 'اتشال من القايمة'); end if;
+  return r;
+end $$;
+
+-- التزام الفرد آخر 30 يوم: الغياب بـ 3 والتأخير بـ 1 (الأقل أحسن)
+create or replace function guard_score(p_guard uuid, p_at timestamptz default now()) returns int
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(case when a.status in ('absent', 'replaced') then 3
+                           when a.checked_in_at > a.starts_at + make_interval(mins => s.grace_minutes) then 1 else 0 end), 0)::int
+    from assignments a, settings s
+   where a.guard_id = p_guard and a.starts_at between p_at - interval '30 days' and p_at
+     and a.status <> 'cancelled' and coalesce(a.note, '') <> 'إجازة'
+$$;
+
+-- كل الأسباب إن فرد مايتعرضش عليه شيفت معيّن: شروط الموقع + إنه متاح + تفضيلاته
+create or replace function guard_reasons(p_assignment uuid, p_guard uuid, p_request uuid default null) returns text[]
+language plpgsql stable security definer set search_path = public as $$
+declare a assignments; g guards; st sites; s settings; p guard_preferences; r text[] := '{}';
+        v_day date; v_kind text; v_rest int;
+begin
+  select * into a from assignments where id = p_assignment;
+  select * into g from guards where id = p_guard;
+  select * into st from sites where id = a.site_id;
+  select * into s from settings where id = 1;
+  select * into p from guard_preferences where guard_id = p_guard;
+  v_day := (a.starts_at at time zone 'Africa/Cairo')::date;
+  v_kind := shift_kind(a.starts_at);
+  v_rest := case when coalesce(p.accepts_double, false) then 0 else s.rest_hours end;
+
+  if p_request is not null and exists (select 1 from offers o where o.request_id = p_request and o.guard_id = p_guard) then
+    r := array_append(r, 'اتعرض عليه قبل كده');
+  end if;
+  if exists (select 1 from offers o where o.guard_id = p_guard and o.status = 'pending') then
+    r := array_append(r, 'عليه عرض تاني مفتوح');
+  end if;
+  if exists (select 1 from assignments x
+              where x.guard_id = p_guard and x.status <> 'cancelled' and coalesce(x.note, '') <> 'إجازة'
+                and tstzrange(x.starts_at - make_interval(hours => v_rest), x.ends_at + make_interval(hours => v_rest))
+                    && tstzrange(a.starts_at, a.ends_at)) then
+    r := array_append(r, 'عنده شيفت قريب');
+  end if;
+  if exists (select 1 from guard_unavailability u where u.guard_id = p_guard and v_day between u.from_date and u.to_date) then
+    r := array_append(r, 'في إجازة');
+  end if;
+  r := r || site_reasons(g, st, v_day);
+  if p.guard_id is not null then
+    if not (v_kind = any(p.shift_kinds)) then r := array_append(r, case when v_kind = 'day' then 'مابيقبلش صبح' else 'مابيقبلش ليل' end); end if;
+    if not (extract(dow from v_day)::int = any(p.available_days)) then r := array_append(r, 'مش متاح اليوم ده'); end if;
+  end if;
+  return r;
+end $$;
+
+-- المرشحين لشيفت، مترتبين: بيفضّل الموقع، بديل راحات، الأكثر التزاماً، الأولوية
+create or replace function replacement_candidates(p_request uuid)
+returns table (guard_id uuid, name text, phone text, channel text, is_floater boolean, preferred boolean, score int)
+language plpgsql stable security definer set search_path = public as $$
+declare r replacement_requests; a assignments;
 begin
   perform assert_staff();
   select * into r from replacement_requests where id = p_request;
   select * into a from assignments where id = r.assignment_id;
-  select * into st from sites where id = a.site_id;
-  select * into s from settings where id = 1;
-  v_kind := shift_kind(a.starts_at);
-  v_day := (a.starts_at at time zone 'Africa/Cairo')::date;
-  v_dow := extract(dow from v_day);
-
   return query
   select g.id, g.name, g.phone, g.channel, g.is_floater,
-         (st.id = any(coalesce(p.preferred_site_ids, '{}'))) as preferred,
-         (g.area_id = st.area_id) as same_area
-    from guards g
-    left join guard_preferences p on p.guard_id = g.id
+         coalesce(a.site_id = any(p.preferred_site_ids), false), guard_score(g.id)
+    from guards g left join guard_preferences p on p.guard_id = g.id
    where g.active and g.role = 'guard' and g.id <> a.guard_id
-     -- ماتعرضش عليه نفس الشيفت تاني، ومعندوش عرض مفتوح تاني
-     and not exists (select 1 from offers o where o.request_id = r.id and o.guard_id = g.id)
-     and not exists (select 1 from offers o where o.guard_id = g.id and o.status = 'pending')
-     -- مش في شيفت تاني (ومعاه راحة لو مش بيقبل دبل). اللي غايب عن شيفته مايتعرضش عليه بديل في نفس الوقت.
-     and not exists (
-       select 1 from assignments x
-        where x.guard_id = g.id and x.status <> 'cancelled'
-          and coalesce(x.note, '') <> 'إجازة'
-          and tstzrange(x.starts_at - make_interval(hours => case when coalesce(p.accepts_double, false) then 0 else s.rest_hours end),
-                        x.ends_at   + make_interval(hours => case when coalesce(p.accepts_double, false) then 0 else s.rest_hours end))
-              && tstzrange(a.starts_at, a.ends_at))
-     -- مش في إجازة
-     and not exists (select 1 from guard_unavailability u
-                      where u.guard_id = g.id and v_day between u.from_date and u.to_date)
-     -- شروط الموقع الإلزامية: التصريح والمؤهلات
-     and (not st.permit_required or exists (
-            select 1 from permits pm where pm.guard_id = g.id and pm.site_id = st.id and pm.valid_until >= v_day))
-     and st.requirements <@ g.qualifications
-     -- تفضيلات الفرد
-     and (p.guard_id is null or cardinality(p.allowed_area_ids) = 0 or st.area_id = any(p.allowed_area_ids))
-     and (p.guard_id is null or not (st.id = any(p.blocked_site_ids)))
-     and (p.guard_id is null or v_kind = any(p.shift_kinds))
-     and (p.guard_id is null or v_dow = any(p.available_days))
-   order by preferred desc, g.is_floater desc, same_area desc, g.priority asc, g.name;
+     and cardinality(guard_reasons(a.id, g.id, r.id)) = 0
+   order by 6 desc, g.is_floater desc, 7 asc, g.priority asc, g.name;
+end $$;
+
+-- الأسباب لكل الأفراد لشيفت معيّن (اللوحة بتعرض مين ينفع ومين لأ وليه)
+create or replace function assignment_eligibility(p_assignment uuid)
+returns table (guard_id uuid, name text, reasons text[], score int)
+language plpgsql stable security definer set search_path = public as $$
+declare a assignments;
+begin
+  perform assert_staff();
+  select * into a from assignments where id = p_assignment;
+  return query
+  select g.id, g.name, guard_reasons(a.id, g.id, null), guard_score(g.id)
+    from guards g where g.active and g.role = 'guard' and g.id <> a.guard_id
+   order by cardinality(guard_reasons(a.id, g.id, null)), 4, g.priority, g.name;
 end $$;
 
 create or replace function escalate_request(p_request uuid, p_reason text) returns void
@@ -409,6 +486,25 @@ begin
     p_reason || ' — شيفت ' || cairo_hm(a.starts_at) || ' لـ ' || cairo_hm(a.ends_at)
     || case when st.permit_required then '. الموقع محتاج تصريح مسبق.' else '' end,
     a.guard_id, st.id, a.id);
+end $$;
+
+-- يبعت عرض الشيفت لفرد واحد ويسجّله
+create or replace function send_offer(p_request uuid, p_guard uuid, p_mins int, p_at timestamptz default now()) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare r replacement_requests; a assignments; st sites; v_offer uuid; v_ch text;
+begin
+  select * into r from replacement_requests where id = p_request;
+  select * into a from assignments where id = r.assignment_id;
+  select * into st from sites where id = a.site_id;
+  select channel into v_ch from guards where id = p_guard;
+  insert into offers (request_id, guard_id, sent_at, expires_at)
+  values (r.id, p_guard, p_at, p_at + make_interval(mins => p_mins)) returning id into v_offer;
+  update replacement_requests set attempts = attempts + 1 where id = r.id;
+  perform queue_message(p_guard,
+    'فاضي تمسك شيفت في ' || st.name || ' من ' || cairo_hm(a.starts_at) || ' لـ ' || cairo_hm(a.ends_at) || '؟'
+    || case when v_ch = 'ring' then ' لو موافق رن على رقم العمليات.' else ' رد بـ «موافق» أو «لا».' end,
+    'shift_offer', jsonb_build_array(st.name, cairo_hm(a.starts_at), cairo_hm(a.ends_at)));
+  return v_offer;
 end $$;
 
 -- اعرض الشيفت على أول مرشح بس، واستنى رده
@@ -439,17 +535,7 @@ begin
   select * into a from assignments where id = r.assignment_id;
   select * into st from sites where id = a.site_id;
   v_mins := case when st.sensitive then s.sensitive_offer_timeout_minutes else s.offer_timeout_minutes end;
-
-  insert into offers (request_id, guard_id, sent_at, expires_at)
-  values (r.id, cand.guard_id, p_at, p_at + make_interval(mins => v_mins))
-  returning id into v_offer;
-  update replacement_requests set attempts = attempts + 1 where id = r.id;
-
-  perform queue_message(cand.guard_id,
-    'فاضي تمسك شيفت في ' || st.name || ' من ' || cairo_hm(a.starts_at) || ' لـ ' || cairo_hm(a.ends_at) || '؟'
-    || case when cand.channel = 'ring' then ' لو موافق رن على رقم العمليات.' else ' رد بـ «موافق» أو «لا».' end,
-    'shift_offer',
-    jsonb_build_array(st.name, cairo_hm(a.starts_at), cairo_hm(a.ends_at)));
+  v_offer := send_offer(r.id, cand.guard_id, v_mins, p_at);
   return v_offer;
 end $$;
 
@@ -590,29 +676,45 @@ begin
   return start_replacement(p_assignment);
 end $$;
 
--- المدير يختار البديل بنفسه
+-- المدير يختار البديل بنفسه (من صفحة البدلاء)
 create or replace function manager_offer(p_request uuid, p_guard uuid) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare r replacement_requests; a assignments; st sites; s settings; v_offer uuid; v_ch text;
+declare r replacement_requests; s settings;
 begin
   perform assert_staff();
   select * into r from replacement_requests where id = p_request for update;
-  update offers set status = 'superseded', responded_at = now() where request_id = r.id and status = 'pending';
-  update replacement_requests set status = 'open' where id = r.id and status = 'escalated';
-  select * into a from assignments where id = r.assignment_id;
-  select * into st from sites where id = a.site_id;
   select * into s from settings where id = 1;
-  select channel into v_ch from guards where id = p_guard;
-  insert into offers (request_id, guard_id, expires_at)
-  values (r.id, p_guard, now() + make_interval(mins => s.offer_timeout_minutes)) returning id into v_offer;
-  update replacement_requests set attempts = attempts + 1,
+  update offers set status = 'superseded', responded_at = now() where request_id = r.id and status = 'pending';
+  update replacement_requests set status = 'open',
+         deadline = greatest(coalesce(deadline, now()), now() + make_interval(mins => s.offer_timeout_minutes))
+   where id = r.id and status in ('open', 'escalated');
+  return send_offer(r.id, p_guard, s.offer_timeout_minutes);
+end $$;
+
+-- المدير يختار فرد لشيفت مباشرة (سحب وإفلات أو «اختار بديل» من اللوحة)
+create or replace function offer_to_assignment(p_assignment uuid, p_guard uuid) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare a assignments; r replacement_requests; s settings; v_reasons text[]; v_name text;
+begin
+  perform assert_staff();
+  select * into a from assignments where id = p_assignment for update;
+  select * into s from settings where id = 1;
+  v_reasons := guard_reasons(a.id, p_guard, null);
+  if cardinality(v_reasons) > 0 then
+    select name into v_name from guards where id = p_guard;
+    raise exception '% مينفعش: %', v_name, array_to_string(v_reasons, '، ');
+  end if;
+  update assignments set status = 'absent' where id = a.id and status in ('scheduled', 'late', 'needs_manager');
+  insert into replacement_requests (assignment_id, deadline)
+  values (a.id, greatest(now(), a.starts_at) + make_interval(mins => s.replacement_deadline_minutes))
+  on conflict (assignment_id) do nothing;
+  select * into r from replacement_requests where assignment_id = a.id for update;
+  if r.status = 'filled' then raise exception 'الشيفت ده اتغطّى خلاص'; end if;
+  update offers set status = 'superseded', responded_at = now() where request_id = r.id and status = 'pending';
+  update replacement_requests set status = 'open',
          deadline = greatest(coalesce(deadline, now()), now() + make_interval(mins => s.offer_timeout_minutes))
    where id = r.id;
-  perform queue_message(p_guard,
-    'فاضي تمسك شيفت في ' || st.name || ' من ' || cairo_hm(a.starts_at) || ' لـ ' || cairo_hm(a.ends_at) || '؟'
-    || case when v_ch = 'ring' then ' لو موافق رن على رقم العمليات.' else ' رد بـ «موافق» أو «لا».' end,
-    'shift_offer', jsonb_build_array(st.name, cairo_hm(a.starts_at), cairo_hm(a.ends_at)));
-  return v_offer;
+  return send_offer(r.id, p_guard, s.offer_timeout_minutes);
 end $$;
 
 create or replace function decide_request(p_id uuid, p_approve boolean, p_amount numeric default null, p_note text default null)
@@ -704,6 +806,74 @@ begin
   return v_count;
 end $$;
 
+-- ============ الجدول الأسبوعي ============
+
+-- بيعمل شيفتات الأيام الجاية من الجدول الثابت. أي شيفت اتلغى مابيرجعش (unique على rota_id + اليوم).
+create or replace function generate_rota(p_days int default 8) returns int
+language plpgsql security definer set search_path = public as $$
+declare ro rota; d date; v_start timestamptz; v_end timestamptz; v_today date := (now() at time zone 'Africa/Cairo')::date;
+        v_count int := 0; v_id uuid; v_leave boolean;
+begin
+  perform assert_staff();
+  for i in 0 .. p_days - 1 loop
+    d := v_today + i;
+    for ro in select * from rota where active and extract(dow from d)::int = any(weekdays) loop
+      v_start := (d + ro.start_time) at time zone 'Africa/Cairo';
+      v_end := (d + ro.end_time) at time zone 'Africa/Cairo';
+      if v_end <= v_start then v_end := v_end + interval '1 day'; end if;
+      continue when v_end < now() - interval '12 hours';
+      v_leave := exists (select 1 from guard_unavailability u where u.guard_id = ro.guard_id and d between u.from_date and u.to_date);
+      begin
+        insert into assignments (site_id, guard_id, starts_at, ends_at, rota_id, rota_day, status, note)
+        values (ro.site_id, ro.guard_id, v_start, v_end, ro.id, d,
+                case when v_leave then 'absent' else 'scheduled' end, case when v_leave then 'إجازة' end)
+        on conflict (rota_id, rota_day) where rota_id is not null do nothing
+        returning id into v_id;
+        if v_id is not null then
+          v_count := v_count + 1;
+          if v_leave then perform start_replacement(v_id); end if;
+        end if;
+      exception when exclusion_violation then
+        null;  -- الفرد عنده شيفت تاني في نفس الوقت: نسيبه للمدير
+      end;
+    end loop;
+  end loop;
+  return v_count;
+end $$;
+
+-- ============ الملخص اليومي للمالك ============
+
+create or replace function daily_summary_text(p_day date default (now() at time zone 'Africa/Cairo')::date) returns text
+language sql stable security definer set search_path = public as $$
+  with a as (select * from assignments where (starts_at at time zone 'Africa/Cairo')::date = p_day and status <> 'cancelled'),
+       r as (select rr.* from replacement_requests rr join a on a.id = rr.assignment_id)
+  select format('ملخص %s: %s شيفت. حضور %s، غياب %s، تأخير %s. بدلاء اتغطّوا %s، ومحتاجين تدخل %s. طلبات مستنية قرار %s، وطوارئ %s.',
+    to_char(p_day, 'DD/MM'),
+    (select count(*) from a where replaces_assignment_id is null),
+    (select count(*) from a where status = 'checked_in'),
+    (select count(*) from a where status in ('absent', 'replaced') and coalesce(note, '') <> 'إجازة'),
+    (select count(*) from a, settings s where a.checked_in_at > a.starts_at + make_interval(mins => s.grace_minutes)),
+    (select count(*) from r where status = 'filled'),
+    (select count(*) from r where status = 'escalated'),
+    (select count(*) from requests where status = 'pending'),
+    (select count(*) from inbox where kind = 'emergency' and (created_at at time zone 'Africa/Cairo')::date = p_day))
+$$;
+
+create or replace function send_daily_summary() returns boolean
+language plpgsql security definer set search_path = public as $$
+declare s settings; v_today date := (now() at time zone 'Africa/Cairo')::date; v_text text;
+begin
+  select * into s from settings where id = 1;
+  if s.owner_phone is null or s.owner_phone = '' then return false; end if;
+  if extract(hour from now() at time zone 'Africa/Cairo') < s.summary_hour then return false; end if;
+  insert into summary_sent (day) values (v_today) on conflict do nothing;
+  if not found then return false; end if;
+  v_text := daily_summary_text(v_today);
+  insert into outbox (phone, channel, kind, template, params, body)
+  values (s.owner_phone, 'whatsapp', 'template', 'daily_summary', jsonb_build_array(v_text), v_text);
+  return true;
+end $$;
+
 -- ============ الـ Outbox (للـ worker) ============
 
 -- بياخد دفعة رسايل جاهزة للإرسال ويحجزها دقيقتين (عشان لو tick اشتغل مرتين مايبعتوش نفس الرسالة)
@@ -733,6 +903,10 @@ end $$;
 
 -- الدوال الداخلية: السيرفر بس (service_role)
 revoke execute on function replacement_candidates(uuid) from public, anon;
+revoke execute on function assignment_eligibility(uuid) from public, anon;
+revoke execute on function send_offer(uuid, uuid, int, timestamptz) from public, anon, authenticated;
+revoke execute on function generate_rota(int) from public, anon;
+revoke execute on function send_daily_summary() from public, anon, authenticated;
 revoke execute on function claim_outbox(int) from public, anon, authenticated;
 revoke execute on function mark_outbox(bigint, boolean, text) from public, anon, authenticated;
 revoke execute on function handle_ring(text, timestamptz) from public, anon, authenticated;

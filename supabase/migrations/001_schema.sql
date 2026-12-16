@@ -4,7 +4,7 @@
 create extension if not exists pgcrypto;
 create extension if not exists btree_gist;
 
--- المناطق
+-- المناطق: الإصدار الأول منطقة واحدة (التجمع الخامس) ومش ظاهرة في اللوحة. موجودة عشان التوسع بعدين.
 create table areas (
   id   uuid primary key default gen_random_uuid(),
   name text not null unique
@@ -21,7 +21,7 @@ create table staff_users (
 -- المواقع (بنوك، شركات...) وشروطها
 create table sites (
   id                       uuid primary key default gen_random_uuid(),
-  area_id                  uuid not null references areas(id),
+  area_id                  uuid references areas(id),
   name                     text not null,
   client                   text,
   address                  text,
@@ -29,7 +29,12 @@ create table sites (
   sensitive                boolean not null default false,  -- وقت انتظار أقصر للبدلاء
   permit_required          boolean not null default false,  -- لازم تصريح دخول مسبق
   notify_client_on_change  boolean not null default false,  -- العميل لازم يتبلّغ بأي بديل
-  requirements             text[] not null default '{}',    -- مؤهلات إلزامية (مثلاً: سلاح، خبرة بنوك)
+  requirements             text[] not null default '{}',    -- شروط إضافية (مثلاً: رخصة سلاح)
+  min_education            text check (min_education in ('none', 'literate', 'diploma', 'university')),
+  military_required        boolean not null default false,  -- مخلّص جيش (المعفي زيه)
+  min_age                  int,
+  max_age                  int,
+  record_required          boolean not null default false,  -- فيش وتشبيه سليم وساري
   entry_instructions       text,                            -- بتتبعت للبديل مع العرض
   landline                 text,                            -- رنّة من الرقم ده = الفرد في الموقع فعلاً
   active                   boolean not null default true
@@ -47,27 +52,42 @@ create table guards (
   qualifications text[] not null default '{}',
   priority       int not null default 100,       -- الأقل = يتعرض عليه الأول
   active         boolean not null default true,
-  notes          text
+  notes          text,
+  education      text check (education in ('none', 'literate', 'diploma', 'university')),
+  military       text check (military in ('done', 'exempt', 'postponed', 'not_yet')),
+  birth_year     int,
+  record_clean   boolean not null default false,   -- الفيش والتشبيه سليم
+  record_date    date                               -- تاريخ استخراجه (صالح 3 شهور)
 );
 
 -- تفضيلات الفرد في التعويض
 create table guard_preferences (
   guard_id           uuid primary key references guards(id) on delete cascade,
-  allowed_area_ids   uuid[] not null default '{}', -- فاضي = كل المناطق
   preferred_site_ids uuid[] not null default '{}',
-  blocked_site_ids   uuid[] not null default '{}',
   shift_kinds        text[] not null default '{day,night}',
   available_days     int[]  not null default '{0,1,2,3,4,5,6}', -- 0 = الأحد
   accepts_double     boolean not null default false              -- يقبل شيفت ورا شيفت من غير راحة
 );
 
--- تصاريح الدخول: فرد معيّن مسموحله يدخل موقع معيّن لحد تاريخ معيّن
-create table permits (
-  id          uuid primary key default gen_random_uuid(),
-  guard_id    uuid not null references guards(id) on delete cascade,
-  site_id     uuid not null references sites(id) on delete cascade,
-  valid_until date not null,
+-- قايمة الأماكن لكل فرد: التصريح (للمواقع اللي محتاجاه) ولو المدير شاله من الموقع ده
+create table guard_sites (
+  id           uuid primary key default gen_random_uuid(),
+  guard_id     uuid not null references guards(id) on delete cascade,
+  site_id      uuid not null references sites(id) on delete cascade,
+  blocked      boolean not null default false,
+  permit_until date,
   unique (guard_id, site_id)
+);
+
+-- الجدول الأسبوعي الثابت: بيعمل الشيفتات لوحده كل يوم
+create table rota (
+  id         uuid primary key default gen_random_uuid(),
+  site_id    uuid not null references sites(id) on delete cascade,
+  guard_id   uuid not null references guards(id) on delete cascade,
+  weekdays   int[] not null default '{0,1,2,3,4,5,6}',   -- 0 = الأحد
+  start_time time not null,
+  end_time   time not null,
+  active     boolean not null default true
 );
 
 -- أيام مش متاح فيها (إجازة متوافق عليها مثلاً)
@@ -92,6 +112,8 @@ create table assignments (
   checkin_channel        text,
   verified               boolean not null default false,  -- اتأكد من المكان (مشرف، تليفون الموقع، لوكيشن)
   replaces_assignment_id uuid references assignments(id),
+  rota_id                uuid references rota(id) on delete set null,
+  rota_day               date,
   note                   text,
   created_at             timestamptz not null default now(),
   -- الداتابيز نفسها تمنع إن فرد يبقى في مكانين في نفس الوقت
@@ -100,6 +122,8 @@ create table assignments (
   ) where (status not in ('cancelled', 'replaced', 'absent'))
 );
 create index assignments_time on assignments (starts_at);
+-- شيفت واحد بس لكل سطر في الجدول الأسبوعي في اليوم (ولو اتلغى مايرجعش)
+create unique index one_shift_per_rota_day on assignments (rota_id, rota_day) where rota_id is not null;
 
 -- كل رسالة داخلة أو طالعة (سجل)
 create table messages (
@@ -201,6 +225,9 @@ create table outbox (
 );
 create index outbox_due on outbox (next_attempt_at) where status = 'pending';
 
+-- عشان الملخص اليومي للمالك يتبعت مرة واحدة
+create table summary_sent (day date primary key);
+
 -- عشان التكليف اليومي يتبعت مرة واحدة بس في اليوم
 create table daily_notices (
   day      date not null,
@@ -225,6 +252,10 @@ create table settings (
   checkin_ack                     text not null default 'تمام، ربنا معاك',
   salary_answer                   text,
   salary_answer_month             text,                     -- 'YYYY-MM'
-  daily_notice_hour               int not null default 6
+  daily_notice_hour               int not null default 6,
+  record_valid_months             int not null default 3,   -- صلاحية الفيش والتشبيه
+  owner_phone                     text,                     -- الملخص اليومي بيروحله
+  summary_hour                    int not null default 22,
+  region_name                     text not null default 'التجمع الخامس'
 );
 insert into settings (id) values (1);

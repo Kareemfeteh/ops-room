@@ -1,8 +1,9 @@
 // وضع التجربة: نفس قواعد الداتابيز (002_functions.sql) بس شغالة في المتصفح ببيانات وهمية.
 // بيتحفظ في localStorage، وفيه ساعة وهمية تقدّمها عشان تشوف الغياب والبدلاء.
 import { parseMessage } from '../domain/parser.js';
+import { siteReasons, reliability } from '../domain/eligibility.js';
 
-const KEY = 'ops-demo-v3';
+const KEY = 'ops-demo-v4';
 const listeners = new Set();
 let S = null;
 
@@ -14,73 +15,121 @@ const hm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padS
 const dayStr = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const shiftKind = (ms) => { const h = new Date(ms).getHours(); return h >= 6 && h <= 17 ? 'day' : 'night'; };
 
-// ========= بيانات التجربة =========
+// ========= بيانات التجربة (التجمع الخامس) =========
 function seed() {
   const base = new Date(); base.setHours(0, 0, 0, 0);
-  const at = (h, m = 0, dayOffset = 0) => ISO(base.getTime() + dayOffset * 24 * HOUR + h * HOUR + m * MIN);
-  const A1 = 'area-nasr', A2 = 'area-maadi';
-  const site = (id, area, name, client, extra = {}) => ({
-    id, area_id: area, name, client, address: '', supervised: false, sensitive: false, permit_required: false,
-    notify_client_on_change: false, requirements: [], entry_instructions: '', landline: '', active: true, ...extra,
+  const now = base.getTime() + 7 * HOUR + 45 * MIN;
+  const ago = (days) => dayStr(base.getTime() - days * 24 * HOUR);
+  const ahead = (days) => dayStr(base.getTime() + days * 24 * HOUR);
+  const year = base.getFullYear();
+  const site = (id, name, client, extra = {}) => ({
+    id, area_id: AREA, name, client, address: '', supervised: false, sensitive: false, permit_required: false,
+    notify_client_on_change: false, requirements: [], entry_instructions: '', landline: '', active: true,
+    min_education: null, military_required: false, min_age: null, max_age: null, record_required: false, ...extra,
   });
-  const guard = (n, area, name, extra = {}) => ({
-    id: 'g' + n, area_id: area, name, phone: '2010000000' + String(n).padStart(2, '0'), channel: 'whatsapp',
-    role: 'guard', is_floater: false, qualifications: [], priority: 100, active: true, notes: '', ...extra,
+  const guard = (n, name, extra = {}) => ({
+    id: 'g' + n, area_id: AREA, name, phone: '2010000000' + String(n).padStart(2, '0'), channel: 'whatsapp',
+    role: 'guard', is_floater: false, qualifications: [], priority: 100, active: true, notes: '',
+    education: 'diploma', military: 'done', birth_year: year - 30, record_clean: true, record_date: ago(30), ...extra,
   });
   const guards = [
-    guard(1, A1, 'أحمد سعيد', { qualifications: ['خبرة بنوك'] }),
-    guard(2, A1, 'محمود علي', { channel: 'ring' }),
-    guard(3, A1, 'حسن إبراهيم', { role: 'supervisor' }),
-    guard(4, A1, 'مصطفى عادل'),
-    guard(5, A2, 'عمرو فتحي', { qualifications: ['خبرة بنوك'] }),
-    guard(6, A2, 'سيد عبد الله', { channel: 'ring' }),
-    guard(11, A1, 'رامي نبيل'),
-    guard(12, A2, 'وليد شريف', { channel: 'ring' }),
-    guard(7, A1, 'كريم يوسف', { is_floater: true, qualifications: ['خبرة بنوك'], priority: 10 }),
-    guard(8, A1, 'علي حسين', { is_floater: true, channel: 'ring', priority: 20 }),
-    guard(9, A2, 'طارق محمد', { is_floater: true, qualifications: ['خبرة بنوك'], priority: 30 }),
-    guard(10, A2, 'ياسر كمال', { is_floater: true, priority: 40 }),
+    guard(1, 'أحمد سعيد', { birth_year: year - 28 }),
+    guard(2, 'محمود علي', { channel: 'ring', education: 'literate', birth_year: year - 41 }),
+    guard(3, 'حسن إبراهيم', { role: 'supervisor', education: 'university', birth_year: year - 37 }),
+    guard(4, 'مصطفى عادل', { birth_year: year - 26, record_date: ago(70) }),
+    guard(5, 'عمرو فتحي', { birth_year: year - 33 }),
+    guard(6, 'سيد عبد الله', { channel: 'ring', education: 'none', military: 'exempt', birth_year: year - 52 }),
+    guard(11, 'رامي نبيل', { education: 'university', birth_year: year - 24 }),
+    guard(12, 'وليد شريف', { channel: 'ring', education: 'literate', birth_year: year - 45 }),
+    guard(13, 'هشام فؤاد', { role: 'supervisor', birth_year: year - 40 }),
+    guard(14, 'إسلام جمال', { birth_year: year - 29, military: 'exempt' }),
+    guard(7, 'كريم يوسف', { is_floater: true, priority: 10, birth_year: year - 31 }),
+    guard(8, 'علي حسين', { is_floater: true, channel: 'ring', priority: 20, education: 'literate', birth_year: year - 35 }),
+    guard(9, 'طارق محمد', { is_floater: true, priority: 30, military: 'postponed', birth_year: year - 23 }),
+    guard(10, 'ياسر كمال', { is_floater: true, priority: 40, record_date: ago(120), birth_year: year - 27 }),
   ];
-  const day = (n) => ISO(base.getTime() + n * 24 * HOUR).slice(0, 10);
-  return {
-    clock: base.getTime() + 7 * HOUR + 45 * MIN,
-    areas: [{ id: A1, name: 'مدينة نصر' }, { id: A2, name: 'المعادي' }],
-    sites: [
-      site('s1', A1, 'بنك الدلتا - عباس العقاد', 'بنك الدلتا', { sensitive: true, permit_required: true, notify_client_on_change: true,
-        requirements: ['خبرة بنوك'], address: 'عباس العقاد', entry_instructions: 'ادخل من البوابة الخلفية واطلب مسؤول الأمن، ومعاك الكارنيه' }),
-      site('s2', A1, 'شركة الأفق للبرمجيات', 'الأفق', { supervised: true, address: 'مكرم عبيد', entry_instructions: 'استلم من زميلك عند الاستقبال' }),
-      site('s3', A1, 'مول الياسمين', 'الياسمين', { supervised: true, address: 'الطيران', entry_instructions: 'غرفة الأمن في الدور الأرضي' }),
-      site('s4', A2, 'مصرف النيل - فرع المعادي', 'مصرف النيل', { sensitive: true, permit_required: true, requirements: ['خبرة بنوك'],
-        address: 'شارع 9', entry_instructions: 'اطلب الأستاذ مدير الفرع' }),
-      site('s5', A2, 'مستودعات الشروق', 'الشروق', { address: 'الطريق الدائري', landline: '20225000001' }),
-    ],
-    guards,
+  const sites = [
+    site('s1', 'بنك الدلتا - فرع التسعين', 'بنك الدلتا', { sensitive: true, permit_required: true, notify_client_on_change: true,
+      min_education: 'diploma', military_required: true, min_age: 23, max_age: 45, record_required: true,
+      address: 'شارع التسعين الشمالي', entry_instructions: 'ادخل من البوابة الخلفية واطلب مسؤول الأمن، ومعاك الكارنيه' }),
+    site('s2', 'مصرف النيل - الجامعة الأمريكية', 'مصرف النيل', { sensitive: true, permit_required: true, military_required: true,
+      record_required: true, min_age: 21, address: 'أمام الجامعة الأمريكية', entry_instructions: 'اطلب الأستاذ مدير الفرع' }),
+    site('s3', 'شركة الأفق - مبنى الكورنر', 'الأفق للبرمجيات', { supervised: true, min_education: 'literate', min_age: 21, max_age: 50,
+      address: 'محور محمد نجيب', entry_instructions: 'استلم من زميلك عند الاستقبال' }),
+    site('s4', 'مول الياسمين', 'الياسمين', { supervised: true, record_required: true, address: 'شارع التسعين الجنوبي',
+      entry_instructions: 'غرفة الأمن في الدور الأرضي' }),
+    site('s5', 'كمبوند الورود - البوابة الرئيسية', 'الورود', { max_age: 55, landline: '20225000001', address: 'الحي الخامس' }),
+    site('s6', 'مستشفى الشفاء الدولي', 'الشفاء', { supervised: true, military_required: true, record_required: true,
+      address: 'شارع النرجس', entry_instructions: 'سجّل في دفتر الأمن عند الطوارئ' }),
+  ];
+  const link = (g, s, extra) => ({ id: uid(), guard_id: g, site_id: s, blocked: false, permit_until: null, ...extra });
+  const rota = (site_id, guard_id, start, end, weekdays = [0, 1, 2, 3, 4, 5, 6]) => ({ id: uid(), site_id, guard_id, start, end, weekdays, active: true });
+  const st = {
+    clock: now, areas: [{ id: AREA, name: 'التجمع الخامس' }], sites, guards,
     prefs: {
-      g7: { allowed_area_ids: [A1], preferred_site_ids: ['s1'], blocked_site_ids: [], shift_kinds: ['day', 'night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: true },
-      g8: { allowed_area_ids: [A1], preferred_site_ids: [], blocked_site_ids: ['s3'], shift_kinds: ['day'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false },
-      g9: { allowed_area_ids: [], preferred_site_ids: ['s4'], blocked_site_ids: [], shift_kinds: ['day', 'night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false },
-      g10: { allowed_area_ids: [A2], preferred_site_ids: [], blocked_site_ids: [], shift_kinds: ['day', 'night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false },
+      g7: { preferred_site_ids: ['s1'], shift_kinds: ['day', 'night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: true },
+      g8: { preferred_site_ids: ['s5'], shift_kinds: ['day'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false },
+      g9: { preferred_site_ids: ['s3'], shift_kinds: ['day', 'night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false },
+      g10: { preferred_site_ids: [], shift_kinds: ['night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false },
     },
-    permits: [
-      { id: 'p1', guard_id: 'g1', site_id: 's1', valid_until: day(200) },
-      { id: 'p2', guard_id: 'g7', site_id: 's1', valid_until: day(20) },
-      { id: 'p3', guard_id: 'g5', site_id: 's4', valid_until: day(300) },
-      { id: 'p4', guard_id: 'g9', site_id: 's4', valid_until: day(90) },
+    guardSites: [
+      link('g1', 's1', { permit_until: ahead(200) }), link('g7', 's1', { permit_until: ahead(20) }),
+      link('g5', 's2', { permit_until: ahead(300) }), link('g9', 's2', { permit_until: ahead(90) }),
+      link('g7', 's2', { permit_until: ahead(60) }), link('g8', 's4', { blocked: true }),
     ],
     unavail: [],
-    assignments: [
-      ['s1', 'g1', 8, 16], ['s2', 'g2', 8, 16], ['s2', 'g3', 8, 16], ['s3', 'g4', 8, 16],
-      ['s4', 'g5', 8, 16], ['s5', 'g6', 8, 16], ['s3', 'g11', 16, 24], ['s5', 'g12', 16, 24], ['s2', 'g8', 16, 24],
-    ].map(([s, g, a, b]) => ({ id: uid(), site_id: s, guard_id: g, starts_at: at(a), ends_at: at(b), status: 'scheduled',
-      checked_in_at: null, checkin_channel: null, verified: false, replaces_assignment_id: null, note: '' })),
-    messages: [], conversations: {}, requests: [], inbox: [], replacements: [], offers: [], daily: {},
+    rota: [
+      rota('s1', 'g1', '08:00', '16:00', [0, 1, 2, 3, 4]), rota('s2', 'g5', '08:00', '16:00', [0, 1, 2, 3, 4]),
+      rota('s3', 'g2', '08:00', '16:00'), rota('s3', 'g3', '08:00', '16:00', [0, 1, 2, 3, 4, 6]),
+      rota('s4', 'g4', '08:00', '16:00'), rota('s4', 'g11', '16:00', '00:00'), rota('s4', 'g13', '10:00', '22:00', [3, 4, 5]),
+      rota('s5', 'g6', '08:00', '16:00'), rota('s5', 'g12', '16:00', '00:00'),
+      rota('s6', 'g14', '08:00', '20:00'), rota('s6', 'g8', '20:00', '08:00', [0, 2, 4]),
+    ],
+    assignments: [], messages: [], conversations: {}, requests: [], inbox: [], replacements: [], offers: [], daily: {},
     settings: {
       grace_minutes: 15, absent_after_minutes: 30, ring_cancel_minutes: 10, offer_timeout_minutes: 10,
       sensitive_offer_timeout_minutes: 5, max_offer_attempts: 3, replacement_deadline_minutes: 45, rest_hours: 8,
       checkin_window_before_minutes: 60, offer_lead_hours: 24, auto_replace: true, checkin_ack: 'تمام، ربنا معاك',
-      salary_answer: null, salary_answer_month: null, daily_notice_hour: 6,
+      salary_answer: null, salary_answer_month: null, daily_notice_hour: 6, record_valid_months: 3,
+      owner_phone: '', summary_hour: 22, region_name: 'التجمع الخامس',
     },
   };
+  // تاريخ بسيط للأيام اللي فاتت عشان مؤشر الالتزام يبان
+  [['g4', 2, 'absent'], ['g4', 9, 'absent'], ['g12', 3, 'late'], ['g2', 5, 'late'], ['g6', 6, 'absent']].forEach(([g, d, kind]) => {
+    const r = st.rota.find((x) => x.guard_id === g);
+    const s = base.getTime() - d * 24 * HOUR + hmToMs(r.start);
+    st.assignments.push({ id: uid(), site_id: r.site_id, guard_id: g, rota_id: null, starts_at: ISO(s), ends_at: ISO(s + 8 * HOUR),
+      status: kind === 'absent' ? 'replaced' : 'checked_in', checked_in_at: kind === 'late' ? ISO(s + 40 * MIN) : null,
+      checkin_channel: kind === 'late' ? 'whatsapp' : null, verified: false, replaces_assignment_id: null, note: '' });
+  });
+  st.requests.push({ id: uid(), guard_id: 'g12', kind: 'loan', status: 'pending', amount: 700, from_date: null, to_date: null,
+    text: 'محتاج سلفة 700 ضروري', decision_note: null, created_at: ISO(now - 10 * HOUR), decided_at: null });
+  return st;
+}
+
+const AREA = 'area-main';
+const hmToMs = (t) => { const [h, m] = String(t).split(':').map(Number); return (h * 60 + m) * MIN; };
+
+// الجدول الأسبوعي الثابت: بيعمل شيفتات الأسبوع الجاي، وأي شيفت اتلغى مابيرجعش
+function generateRota() {
+  const base = new Date(now()); base.setHours(0, 0, 0, 0);
+  for (let i = 0; i < 8; i++) {
+    const day = new Date(base); day.setDate(day.getDate() + i);
+    const dow = day.getDay(), ds = dayStr(day.getTime());
+    for (const r of S.rota) {
+      if (!r.active || !r.weekdays.includes(dow)) continue;
+      if (S.assignments.some((a) => a.rota_id === r.id && dayStr(T(a.starts_at)) === ds)) continue;
+      const start = day.getTime() + hmToMs(r.start);
+      let end = day.getTime() + hmToMs(r.end);
+      if (end <= start) end += 24 * HOUR;
+      if (end < now() - 12 * HOUR) continue;
+      const leave = S.unavail.some((u) => u.guard_id === r.guard_id && ds >= u.from_date && ds <= u.to_date);
+      const a = { id: uid(), site_id: r.site_id, guard_id: r.guard_id, rota_id: r.id, starts_at: ISO(start), ends_at: ISO(end),
+        status: leave ? 'absent' : 'scheduled', checked_in_at: null, checkin_channel: null, verified: false, replaces_assignment_id: null, note: leave ? 'إجازة' : '' };
+      S.assignments.push(a);
+      if (leave) startReplacement(a.id);
+    }
+  }
 }
 
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) { /* التخزين مش متاح: نكمّل في الذاكرة */ } }
@@ -278,32 +327,39 @@ function handleText(phone, body, p, channel = 'whatsapp') {
 }
 
 // ========= البدلاء =========
-function candidates(reqId) {
-  const r = repl(reqId); if (!r) return [];
-  const a = asg(r.assignment_id), st = site(a.site_id), s = set();
+// المرشحين لشيفت: الشروط الإلزامية فلتر (شروط الموقع، التصريح، القايمة، الراحة، الإجازة)، والتفضيلات والالتزام ترتيب
+function eligibleFor(a, opts = {}) {
+  const st = site(a.site_id), s = set();
   const start = T(a.starts_at), end = T(a.ends_at), day = dayStr(start), dow = new Date(start).getDay(), kind = shiftKind(start);
-  return S.guards.filter((g) => {
-    if (!g.active || g.role !== 'guard' || g.id === a.guard_id) return false;
-    if (S.offers.some((o) => o.request_id === r.id && o.guard_id === g.id)) return false;
-    if (S.offers.some((o) => o.guard_id === g.id && o.status === 'pending')) return false;
+  const out = [], rejected = [];
+  for (const g of S.guards) {
+    if (!g.active || g.role !== 'guard' || g.id === a.guard_id) continue;
+    const why = [];
+    if (opts.reqId && S.offers.some((o) => o.request_id === opts.reqId && o.guard_id === g.id)) why.push('اتعرض عليه قبل كده');
+    if (S.offers.some((o) => o.guard_id === g.id && o.status === 'pending')) why.push('عليه عرض تاني مفتوح');
     const p = S.prefs[g.id];
     const rest = p?.accepts_double ? 0 : s.rest_hours * HOUR;
     if (S.assignments.some((x) => x.guard_id === g.id && x.status !== 'cancelled' && x.note !== 'إجازة'
-      && T(x.starts_at) - rest < end && T(x.ends_at) + rest > start)) return false;
-    if (S.unavail.some((u) => u.guard_id === g.id && day >= u.from_date && day <= u.to_date)) return false;
-    if (st.permit_required && !S.permits.some((pm) => pm.guard_id === g.id && pm.site_id === st.id && pm.valid_until >= day)) return false;
-    if (!(st.requirements || []).every((q) => (g.qualifications || []).includes(q))) return false;
+      && T(x.starts_at) - rest < end && T(x.ends_at) + rest > start)) why.push('عنده شيفت قريب');
+    if (S.unavail.some((u) => u.guard_id === g.id && day >= u.from_date && day <= u.to_date)) why.push('في إجازة');
+    const link = S.guardSites.find((l) => l.guard_id === g.id && l.site_id === st.id);
+    why.push(...siteReasons(g, st, link, start, s.record_valid_months));
     if (p) {
-      if (p.allowed_area_ids?.length && !p.allowed_area_ids.includes(st.area_id)) return false;
-      if (p.blocked_site_ids?.includes(st.id)) return false;
-      if (p.shift_kinds && !p.shift_kinds.includes(kind)) return false;
-      if (p.available_days && !p.available_days.includes(dow)) return false;
+      if (p.shift_kinds && !p.shift_kinds.includes(kind)) why.push(kind === 'day' ? 'مابيقبلش صبح' : 'مابيقبلش ليل');
+      if (p.available_days && !p.available_days.includes(dow)) why.push('مش متاح اليوم ده');
     }
-    return true;
-  }).map((g) => ({ guard_id: g.id, name: g.name, phone: g.phone, channel: g.channel, is_floater: g.is_floater,
-    preferred: !!S.prefs[g.id]?.preferred_site_ids?.includes(st.id), same_area: g.area_id === st.area_id, priority: g.priority }))
-    .sort((x, y) => (y.preferred - x.preferred) || (y.is_floater - x.is_floater) || (y.same_area - x.same_area)
-      || (x.priority - y.priority) || x.name.localeCompare(y.name, 'ar'));
+    const rel = reliability(g.id, S.assignments, now(), s.grace_minutes);
+    const row = { guard_id: g.id, name: g.name, phone: g.phone, channel: g.channel, is_floater: g.is_floater,
+      preferred: !!p?.preferred_site_ids?.includes(st.id), priority: g.priority, absences: rel.absences, lates: rel.lates, score: rel.score };
+    if (why.length) rejected.push({ ...row, reasons: why }); else out.push(row);
+  }
+  out.sort((x, y) => (y.preferred - x.preferred) || (y.is_floater - x.is_floater) || (x.score - y.score)
+    || (x.priority - y.priority) || x.name.localeCompare(y.name, 'ar'));
+  return opts.withRejected ? { eligible: out, rejected } : out;
+}
+function candidates(reqId) {
+  const r = repl(reqId); if (!r) return [];
+  return eligibleFor(asg(r.assignment_id), { reqId });
 }
 
 function escalate(r, reason) {
@@ -401,17 +457,18 @@ const run = (fn) => async (...args) => { const out = fn(...args); emit(); return
 
 export const api = {
   mode: 'demo',
-  async init() { if (!load()) { S = seed(); save(); } return { user: { name: 'مدير التجربة', role: 'owner' } }; },
+  async init() { if (!load()) { S = seed(); } generateRota(); evaluate(); save(); return { user: { name: 'مدير المنطقة (تجربة)', role: 'owner' } }; },
   now: () => S.clock,
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   async snapshot() {
     return {
-      areas: S.areas, sites: S.sites, guards: S.guards, prefs: S.prefs, permits: S.permits, unavail: S.unavail,
+      areas: S.areas, sites: S.sites, guards: S.guards, prefs: S.prefs, guardSites: S.guardSites, rota: S.rota, unavail: S.unavail,
       assignments: S.assignments, messages: S.messages.slice(-200), requests: S.requests, inbox: S.inbox,
       replacements: S.replacements, offers: S.offers, settings: S.settings,
     };
   },
   candidates: async (reqId) => candidates(reqId),
+  eligibleForAssignment: async (aid) => eligibleFor(asg(aid), { withRejected: true }),
 
   setAssignmentStatus: run((id, status, note) => {
     const a = asg(id); if (!a) return;
@@ -469,19 +526,42 @@ export const api = {
   sendText: run((guardId, body) => queueMessage(guardId, body, 'request_update')),
 
   saveGuard: run((g, prefs) => {
-    const row = { qualifications: [], priority: 100, active: true, notes: '', ...g };
+    const row = { qualifications: [], priority: 100, active: true, notes: '', area_id: AREA, ...g };
     if (!row.id) { row.id = uid(); S.guards.push(row); } else Object.assign(G(row.id), row);
     if (prefs) S.prefs[row.id] = prefs;
     return row.id;
   }),
-  savePermit: run((p) => {
-    const ex = S.permits.find((x) => x.guard_id === p.guard_id && x.site_id === p.site_id);
-    if (ex) ex.valid_until = p.valid_until; else S.permits.push({ id: uid(), ...p });
+  saveGuardSite: run((l) => {
+    const ex = S.guardSites.find((x) => x.guard_id === l.guard_id && x.site_id === l.site_id);
+    if (ex) Object.assign(ex, l); else S.guardSites.push({ id: uid(), blocked: false, permit_until: null, ...l });
   }),
-  deletePermit: run((id) => { S.permits = S.permits.filter((p) => p.id !== id); }),
   saveSite: run((s) => {
-    if (!s.id) { s.id = uid(); S.sites.push({ active: true, ...s }); } else Object.assign(site(s.id), s);
+    if (!s.id) { s.id = uid(); S.sites.push({ active: true, area_id: AREA, ...s }); } else Object.assign(site(s.id), s);
     return s.id;
+  }),
+  saveRota: run((r) => {
+    if (!r.id) S.rota.push({ id: uid(), active: true, ...r }); else Object.assign(S.rota.find((x) => x.id === r.id), r);
+    generateRota();
+  }),
+  deleteRota: run((id) => {
+    S.rota = S.rota.filter((r) => r.id !== id);
+    // الشيفتات الجاية اللي لسه مابدأتش من الجدول ده تتلغي
+    S.assignments.filter((a) => a.rota_id === id && a.status === 'scheduled' && T(a.starts_at) > now()).forEach((a) => { a.status = 'cancelled'; });
+  }),
+  offerTo: run((assignmentId, guardId) => {
+    const a = asg(assignmentId); if (!a) throw new Error('الشيفت مش موجود');
+    const res = eligibleFor(a, { withRejected: true });
+    const bad = res.rejected.find((x) => x.guard_id === guardId);
+    if (bad) throw new Error(`${bad.name} مينفعش: ${bad.reasons.join('، ')}`);
+    if (['scheduled', 'late', 'needs_manager'].includes(a.status)) a.status = 'absent';
+    let r = S.replacements.find((x) => x.assignment_id === a.id);
+    const s = set(), at = now();
+    if (!r) { r = { id: uid(), assignment_id: a.id, status: 'open', attempts: 0, deadline: ISO(Math.max(at, T(a.starts_at)) + s.replacement_deadline_minutes * MIN), filled_assignment_id: null, created_at: ISO(at) }; S.replacements.push(r); }
+    if (r.status === 'filled') throw new Error('الشيفت ده اتغطّى خلاص');
+    S.offers.filter((o) => o.request_id === r.id && o.status === 'pending').forEach((o) => { o.status = 'superseded'; o.responded_at = ISO(at); });
+    r.status = 'open';
+    r.deadline = ISO(Math.max(T(r.deadline) || 0, at + s.offer_timeout_minutes * MIN));
+    sendOffer(r, guardId, s.offer_timeout_minutes);
   }),
   saveAssignment: run((a) => {
     const start = T(a.starts_at), end = T(a.ends_at);
@@ -493,7 +573,6 @@ export const api = {
   }),
   cancelAssignment: run((id) => { const a = asg(id); if (a) a.status = 'cancelled'; }),
   saveSettings: run((s) => { Object.assign(S.settings, s); }),
-  saveArea: run((a) => { S.areas.push({ id: uid(), name: a.name }); }),
 
   // ===== محاكي (وضع التجربة بس) =====
   simulateText: run((phone, text) => handleText(phone, text, parseMessage(text, new Date(now())))),
@@ -501,8 +580,34 @@ export const api = {
   simulateRing: run((phone) => handleRing(phone)),
   advance: run((minutes) => {
     const step = 5 * MIN; let left = minutes * MIN;
-    while (left > 0) { S.clock += Math.min(step, left); left -= step; evaluate(); }
+    while (left > 0) { S.clock += Math.min(step, left); left -= step; generateRota(); evaluate(); }
   }),
   sendDaily: run(() => sendDaily()),
+  importRows: run((kind, rows) => {
+    for (const r of rows) {
+      if (kind === 'guards') {
+        const row = { qualifications: [], priority: 100, active: true, notes: '', area_id: AREA, role: 'guard', is_floater: false, channel: 'whatsapp', ...r };
+        if (row.id && G(row.id)) Object.assign(G(row.id), r); else { row.id = uid(); S.guards.push(row); }
+      } else if (kind === 'sites') {
+        if (r.id && site(r.id)) Object.assign(site(r.id), r);
+        else S.sites.push({ id: uid(), area_id: AREA, active: true, supervised: false, sensitive: false, permit_required: false,
+          notify_client_on_change: false, requirements: [], entry_instructions: '', landline: '', min_education: null,
+          military_required: false, min_age: null, max_age: null, record_required: false, ...r });
+      } else if (kind === 'rota') {
+        if (r.id) Object.assign(S.rota.find((x) => x.id === r.id), r); else S.rota.push({ id: uid(), active: true, ...r });
+      }
+    }
+    if (kind === 'rota') generateRota();
+    return rows.length;
+  }),
+  async monthData(month) {
+    return { assignments: S.assignments.filter((a) => a.starts_at.slice(0, 7) === month || dayStr(T(a.starts_at)).slice(0, 7) === month),
+      requests: S.requests.filter((r) => dayStr(T(r.created_at)).slice(0, 7) === month) };
+  },
+  sendSummary: run((text) => {
+    if (!set().owner_phone) throw new Error('مفيش رقم للمالك');
+    log('out', 'whatsapp', set().owner_phone, null, text, 'daily_summary');
+    S.summarySent = S.summarySent || {}; S.summarySent[dayStr(now())] = true;
+  }),
   reset: run(() => { S = seed(); }),
 };

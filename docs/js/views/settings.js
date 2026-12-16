@@ -1,5 +1,6 @@
-// الإعدادات: الأوقات، الردود، المناطق
-import { esc } from '../ui.js';
+// الإعدادات: الأوقات، الردود، المالك والملخص
+import { esc, localPhone } from '../ui.js';
+import { normalizePhone } from './guards.js';
 
 export const title = 'الإعدادات';
 
@@ -15,6 +16,8 @@ const NUMS = [
   ['checkin_window_before_minutes', 'يقدر يعمل تمام قبل الشيفت بكام دقيقة'],
   ['offer_lead_hours', 'نبدأ ندوّر على بديل لشيفت جاي قبله بكام ساعة'],
   ['daily_notice_hour', 'ساعة إرسال التكليف اليومي للبدلاء'],
+  ['summary_hour', 'ساعة إرسال ملخص اليوم للمالك'],
+  ['record_valid_months', 'الفيش والتشبيه صالح كام شهر'],
 ];
 
 export function render(ctx) {
@@ -28,30 +31,35 @@ export function render(ctx) {
       <div class="row" style="margin-top:10px">
         <label class="chk"><input type="checkbox" name="auto_replace" ${s.auto_replace ? 'checked' : ''}> لما حد يتعلّم غائب، النظام يدوّر على بديل لوحده</label>
       </div>
-      <label class="f" style="margin-top:10px">الرد على التمام<input type="text" name="checkin_ack" value="${esc(s.checkin_ack)}"></label>
+      <div class="form-grid" style="margin-top:10px">
+        <label class="f">الرد على التمام<input type="text" name="checkin_ack" value="${esc(s.checkin_ack)}"></label>
+        <label class="f">اسم المنطقة (بيظهر في اللوحة)<input type="text" name="region_name" value="${esc(s.region_name || '')}"></label>
+        <label class="f">واتساب المالك (للملخص اليومي)<input type="text" name="owner_phone" class="ltr" inputmode="tel" placeholder="010xxxxxxxx" value="${esc(s.owner_phone ? localPhone(s.owner_phone) : '')}"></label>
+      </div>
       <div class="row" style="margin-top:12px"><button class="btn primary" type="submit">حفظ</button></div>
     </form>
-    <div class="card">
-      <h3>المناطق</h3>
-      <p>${ctx.data.areas.map((a) => `<span class="tag">${esc(a.name)}</span>`).join(' ')}</p>
-      <form data-form="area" class="row"><input type="text" name="name" placeholder="اسم المنطقة" required><button class="btn" type="submit">إضافة</button></form>
-    </div>
     <div class="card">
       <h3>الحساب</h3>
       ${ctx.live
         ? `<p>${esc(ctx.user?.name || '')} · ${esc(ctx.user?.email || '')}</p><button class="btn" data-act="logout">خروج</button>`
-        : '<p class="muted">إنت في وضع التجربة: البيانات وهمية ومتخزنة في المتصفح ده بس. عشان تشغّل النظام الحقيقي، اتبع خطوات README.</p>'}
+        : `<p class="muted">إنت في وضع التجربة: البيانات وهمية ومتخزنة في المتصفح ده بس. عشان تشغّل النظام الحقيقي، اتبع خطوات README.</p>
+           <button class="btn bad" data-act="resetDemo">رجّع بيانات التجربة من الأول</button>`}
     </div>`;
 }
 
 export const forms = {
   save: async (ctx, fd) => {
-    const out = { auto_replace: fd.get('auto_replace') === 'on', checkin_ack: String(fd.get('checkin_ack') || '').trim() || 'تمام' };
+    const owner = fd.get('owner_phone') ? normalizePhone(fd.get('owner_phone')) : '';
+    if (owner && !/^20\d{10}$/.test(owner)) throw new Error('رقم المالك مش مظبوط');
+    const out = { auto_replace: fd.get('auto_replace') === 'on', checkin_ack: String(fd.get('checkin_ack') || '').trim() || 'تمام',
+      region_name: String(fd.get('region_name') || '').trim() || 'التجمع الخامس', owner_phone: owner };
     NUMS.forEach(([k]) => { out[k] = Number(fd.get(k)); });
     await ctx.api.saveSettings(out);
     return 'الإعدادات اتحفظت';
   },
-  area: async (ctx, fd) => { await ctx.api.saveArea({ name: String(fd.get('name')).trim() }); return 'المنطقة اتضافت'; },
 };
 
-export const actions = { logout: async (ctx) => { await ctx.api.logout(); } };
+export const actions = {
+  logout: async (ctx) => { await ctx.api.logout(); location.reload(); },
+  resetDemo: async (ctx) => { if (!confirm('تمسح كل اللي عملته في التجربة؟')) return null; await ctx.api.reset(); return 'رجعت من الأول'; },
+};

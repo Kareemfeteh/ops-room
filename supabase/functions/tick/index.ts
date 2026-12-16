@@ -7,6 +7,10 @@ Deno.serve(async (req) => {
   }
   const report: Record<string, unknown> = {};
 
+  // 0) الجدول الأسبوعي: شيفتات الأيام الجاية
+  const gen = await db.rpc('generate_rota', { p_days: 8 });
+  if (gen.error) report.rota = gen.error.message;
+
   // 1) القواعد: أصفر، أحمر، بدلاء، عروض انتهى وقتها
   const ev = await db.rpc('evaluate', { p_at: new Date().toISOString() });
   if (ev.error) report.evaluate = ev.error.message;
@@ -18,6 +22,10 @@ Deno.serve(async (req) => {
     const d = await db.rpc('send_daily_assignments');
     report.daily = d.error ? d.error.message : d.data;
   }
+
+  // 2.5) الملخص اليومي للمالك (مرة واحدة بعد الساعة المحددة)
+  const sum = await db.rpc('send_daily_summary');
+  if (sum.error) report.summary = sum.error.message;
 
   // 3) الإرسال (Outbox). فشل الإرسال مابيوقفش أي حاجة تانية، والرسالة بتتعاد بعدين.
   const { data: rows, error } = await db.rpc('claim_outbox', { p_limit: 50 });

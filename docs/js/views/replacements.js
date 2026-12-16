@@ -1,5 +1,7 @@
 // البدلاء: مين اتعرض عليه، رد بإيه، وتقدر تختار بنفسك
-import { esc, span, hm, dm, ago, mins, badge, REPL_STATUS, OFFER_STATUS, channelLabel, tel } from '../ui.js';
+import { esc, span, hm, dm, mins, badge, REPL_STATUS, OFFER_STATUS, channelLabel, tel } from '../ui.js';
+import { icon } from '../icons.js';
+import { reqTags } from './sites.js';
 
 export const title = 'البدلاء';
 const T = (x) => new Date(x).getTime();
@@ -10,13 +12,13 @@ export function render(ctx) {
     const a = ctx.idx.assignment.get(r.assignment_id);
     const s = a && ctx.idx.site.get(a.site_id);
     return { r, a, s };
-  }).filter((x) => x.a && x.s && ctx.areaOk(x.s.area_id));
+  }).filter((x) => x.a && x.s && true);
   const order = { escalated: 0, open: 1, filled: 2, cancelled: 3 };
   rows.sort((x, y) => order[x.r.status] - order[y.r.status] || T(y.r.created_at) - T(x.r.created_at));
   const active = rows.filter((x) => ['open', 'escalated'].includes(x.r.status));
   const past = rows.filter((x) => !['open', 'escalated'].includes(x.r.status)).slice(0, 20);
   return `
-    <p class="muted">النظام بيعرض الشيفت على فرد واحد في المرة، حسب التصاريح والمؤهلات والتفضيلات، ويستنى رده. لو محدش وافق، بيوصلك هنا.</p>
+    <p class="muted">النظام بيعرض الشيفت على فرد واحد في المرة، حسب شروط الموقع (تصريح، مؤهل، تجنيد، سن، فيش) والتفضيلات والالتزام، ويستنى رده. لو محدش وافق، بيوصلك هنا.</p>
     ${active.length ? active.map((x) => card(ctx, x, now)).join('') : '<div class="empty">مفيش بحث عن بديل شغال دلوقتي.</div>'}
     ${past.length ? `<div class="section-title">اللي خلص</div>${past.map((x) => card(ctx, x, now, true)).join('')}` : ''}`;
 }
@@ -29,7 +31,7 @@ function card(ctx, { r, a, s }, now, compact = false) {
   const cands = ctx.state.cands?.[r.id];
   const timeline = offers.length ? `<ul class="timeline">${offers.map((o) => {
     const g = ctx.idx.guard.get(o.guard_id);
-    return `<li>${badge(OFFER_STATUS, o.status)} ${esc(g?.name)} <span class="muted">· ${channelLabel(g?.channel)} · اتبعت ${hm(o.sent_at)}${o.status === 'pending' ? ` · فاضل ${mins(T(o.expires_at) - now)}` : ''}</span></li>`;
+    return `<li>${badge(OFFER_STATUS, o.status)} ${esc(g?.name)} <span class="muted">· ${channelLabel(g?.channel)} · اتبعت ${hm(o.sent_at)}${o.status === 'pending' ? ` · <span data-until="${o.expires_at}">فاضل ${mins(T(o.expires_at) - now)}</span>` : ''}</span></li>`;
   }).join('')}</ul>` : '<div class="muted">لسه ماتعرضش على حد.</div>';
 
   return `
@@ -39,10 +41,11 @@ function card(ctx, { r, a, s }, now, compact = false) {
       ${badge(REPL_STATUS, r.status)}
     </div>
     ${compact ? (filled ? `<div class="muted">البديل: ${esc(ctx.idx.guard.get(filled.guard_id)?.name)}</div>` : '') : `
-      <div class="muted small">محاولات: ${r.attempts} من ${max}${r.deadline ? ` · آخر وقت: ${hm(r.deadline)}` : ''}${s.permit_required ? ' · محتاج تصريح' : ''}${s.requirements?.length ? ` · شروط: ${esc(s.requirements.join('، '))}` : ''}</div>
+      <div class="muted small">محاولات: ${r.attempts} من ${max}${r.deadline ? ` · آخر وقت: ${hm(r.deadline)}` : ''}${reqTags(s).length ? ` · شروط: ${esc(reqTags(s).join('، '))}` : ''}</div>
       ${timeline}
       <div class="row" style="margin-top:8px">
-        <button class="btn sm" data-act="loadCands" data-id="${r.id}">${cands ? 'حدّث المرشحين' : 'اختار بنفسك'}</button>
+        <button class="btn sm primary" data-act="openPick" data-id="${a.id}">${icon('swap')} اختار بنفسك (مع أسباب الرفض)</button>
+        <button class="btn sm" data-act="openSite" data-id="${s.id}">${icon('building')} الموقع</button>
       </div>
       ${cands ? candList(ctx, r, cands) : ''}`}
   </div>`;
@@ -56,7 +59,7 @@ function candList(ctx, r, cands) {
     <tr><th>الفرد</th><th>ليه مناسب</th><th></th></tr>
     ${cands.slice(0, 8).map((c) => `<tr>
       <td>${esc(c.name)} <span class="muted">${tel(c.phone)} · ${channelLabel(c.channel)}</span></td>
-      <td class="muted">${[c.preferred && 'بيفضّل الموقع', c.is_floater && 'بديل راحات', c.same_area && 'نفس المنطقة'].filter(Boolean).join(' · ') || '—'}</td>
+      <td class="muted">${[c.preferred && 'بيفضّل الموقع', c.is_floater && 'بديل راحات'].filter(Boolean).join(' · ') || '—'}</td>
       <td><button class="btn sm primary" data-act="offer" data-req="${r.id}" data-guard="${c.guard_id}">اعرض عليه</button></td></tr>`).join('')}
   </table></div>`;
 }

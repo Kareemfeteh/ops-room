@@ -1,133 +1,180 @@
-// الأفراد: البيانات، والتفضيلات في التعويض، والتصاريح
-import { esc, opts, tel, channelLabel, dm, isoDate } from '../ui.js';
-import { csv, formList } from './shared.js';
+// الأفراد: البيانات الأساسية، المؤهل والتجنيد والسن والفيش، التفضيلات، وقايمة الأماكن اللي ينفع يروحها
+import { esc, tel, channelLabel, dm, isoDate } from '../ui.js';
+import { icon } from '../icons.js';
+import { EDUCATION, MILITARY, eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js';
+import { csv, formList, siteCheck, linkOf } from './shared.js';
 
 export const title = 'الأفراد';
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 
 export function normalizePhone(raw) {
-  let p = String(raw || '').replace(/[^\d]/g, '');
+  let p = String(raw || '').replace(/[٠-٩]/g, (c) => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[^\d]/g, '');
   if (p.startsWith('00')) p = p.slice(2);
   if (p.startsWith('0') && p.length === 11) p = '2' + p;
   if (p.length === 10 && p.startsWith('1')) p = '20' + p;
+  if (p.startsWith('0') && p.length === 10) p = '2' + p;   // أرضي القاهرة 02xxxxxxxx
   return p;
 }
 
+const relPct = (r) => (r.shifts ? Math.round(100 * (r.shifts - r.absences) / r.shifts) : 100);
+const relColor = (p) => (p >= 90 ? 'var(--ok)' : p >= 75 ? 'var(--warn)' : 'var(--bad)');
+
 export function render(ctx, arg) {
   if (arg) return editor(ctx, arg === 'new' ? null : ctx.idx.guard.get(arg));
-  const q = (ctx.state.q || '').trim();
-  const list = ctx.data.guards.filter((g) => ctx.areaOk(g.area_id) || (g.is_floater && !ctx.area))
-    .filter((g) => !q || g.name.includes(q) || g.phone.includes(q.replace(/^0/, '')))
+  const f = ctx.state.gf || 'all';
+  const now = ctx.now(), months = ctx.data.settings.record_valid_months || 3;
+  const list = ctx.data.guards
+    .filter((g) => f === 'all' || (f === 'floater' && g.is_floater) || (f === 'ring' && g.channel === 'ring')
+      || (f === 'record' && !recordStatus(g, now, months).ok) || (f === 'off' && !g.active))
     .sort((a, b) => (b.active - a.active) || (b.is_floater - a.is_floater) || a.name.localeCompare(b.name, 'ar'));
-  const today = isoDate(ctx.now());
+  const sites = ctx.data.sites.filter((s) => s.active);
+  const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-act="gf" data-k="${k}">${l}</button>`;
   return `
-    <div class="row" style="margin-bottom:12px">
-      <input type="text" placeholder="بحث بالاسم أو الرقم" value="${esc(q)}" data-change="q">
-      <a class="btn primary" href="#/guards/new">فرد جديد</a>
+    <div class="spread" style="margin-bottom:12px">
+      <div class="chips">${chip('all', 'الكل')}${chip('floater', 'بدلاء الراحات')}${chip('ring', 'بيرنّوا')}${chip('record', 'فيش محتاج تجديد')}${chip('off', 'موقوفين')}</div>
+      <a class="btn primary" href="#/guards/new">${icon('user')} فرد جديد</a>
     </div>
     <div class="scroll-x"><table class="t">
-      <tr><th>الاسم</th><th>الرقم</th><th>المنطقة</th><th>القناة</th><th>النوع</th><th>المؤهلات</th><th>تصاريح سارية</th><th></th></tr>
+      <tr><th>الاسم</th><th>الرقم</th><th>القناة</th><th>المؤهل</th><th>التجنيد</th><th>السن</th><th>الفيش</th><th>الالتزام</th><th>ينفع يروح</th></tr>
       ${list.map((g) => {
-        const permits = ctx.data.permits.filter((p) => p.guard_id === g.id && p.valid_until >= today).length;
-        return `<tr style="${g.active ? '' : 'opacity:.5'}">
-          <td><b>${esc(g.name)}</b>${g.role === 'supervisor' ? ' <span class="tag">مشرف</span>' : ''}</td>
-          <td>${tel(g.phone)}</td><td>${esc(ctx.idx.area.get(g.area_id)?.name || '')}</td>
-          <td>${channelLabel(g.channel)}</td>
-          <td>${g.is_floater ? '<span class="pill st-info">بديل راحات</span>' : 'ثابت'}</td>
-          <td class="muted">${esc((g.qualifications || []).join('، '))}</td>
-          <td>${permits || '<span class="muted">—</span>'}</td>
-          <td><a class="btn sm" href="#/guards/${g.id}">تعديل</a></td></tr>`;
+        const rec = recordStatus(g, now, months);
+        const rel = reliability(g.id, ctx.data.assignments, now, ctx.data.settings.grace_minutes);
+        const ok = sites.filter((s) => siteCheck(ctx, g, s).length === 0).length;
+        const p = relPct(rel);
+        return `<tr class="click" style="${g.active ? '' : 'opacity:.5'}" data-act="openGuard" data-id="${g.id}">
+          <td><b>${esc(g.name)}</b>${g.role === 'supervisor' ? ' <span class="tag">مشرف</span>' : ''}${g.is_floater ? ' <span class="tag gold">بديل</span>' : ''}</td>
+          <td class="ltr">${tel(g.phone)}</td><td>${channelLabel(g.channel)}</td>
+          <td>${eduLabel(g.education)}</td><td>${milLabel(g.military)}</td><td>${ageOf(g, now) ?? '—'}</td>
+          <td><span class="pill ${rec.ok ? 'st-ok' : 'st-bad'}">${rec.label}</span></td>
+          <td><b style="color:${relColor(p)}">${p}%</b>${rel.absences ? ` <span class="muted small">غاب ${rel.absences}</span>` : ''}</td>
+          <td>${ok}/${sites.length}</td></tr>`;
       }).join('')}
-    </table></div>`;
+    </table></div>
+    <p class="muted small">دوس على أي فرد عشان تشوف ملفه. «ينفع يروح» بتتحسب لوحدها من شروط كل موقع.</p>`;
+}
+
+function select(name, list, val) {
+  return `<select name="${name}">${list.map((x) => `<option value="${x.v}" ${x.v === val ? 'selected' : ''}>${x.l}</option>`).join('')}</select>`;
 }
 
 function editor(ctx, g) {
   const d = ctx.data;
-  const p = (g && d.prefs[g.id]) || { allowed_area_ids: [], preferred_site_ids: [], blocked_site_ids: [], shift_kinds: ['day', 'night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false };
+  const now = ctx.now(), months = d.settings.record_valid_months || 3;
+  const p = (g && d.prefs[g.id]) || { preferred_site_ids: [], shift_kinds: ['day', 'night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false };
   const sites = d.sites.filter((s) => s.active).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  const checks = (name, list, selected, label = 'name') => list.map((x) =>
-    `<label class="chk"><input type="checkbox" name="${name}" value="${esc(x.id)}" ${selected.includes(x.id) ? 'checked' : ''}>${esc(x[label])}</label>`).join(' ');
-  const permits = g ? d.permits.filter((x) => x.guard_id === g.id) : [];
-  const today = isoDate(ctx.now());
+  const year = new Date(now).getFullYear();
+  const rec = g ? recordStatus(g, now, months) : null;
   return `
     <a href="#/guards" class="small">← رجوع للأفراد</a>
     <form data-form="save" class="card" style="margin-top:8px">
       <input type="hidden" name="id" value="${esc(g?.id || '')}">
       <h3>${g ? esc(g.name) : 'فرد جديد'}</h3>
-      <div class="form-grid">
+      <fieldset><legend>البيانات الأساسية</legend><div class="form-grid">
         <label class="f">الاسم<input type="text" name="name" required value="${esc(g?.name || '')}"></label>
-        <label class="f">الموبايل<input type="text" name="phone" required value="${esc(g ? '0' + g.phone.slice(2) : '')}" placeholder="010xxxxxxxx" inputmode="tel"></label>
-        <label class="f">المنطقة<select name="area_id">${opts(d.areas, g?.area_id, 'name', 'id', '—')}</select></label>
+        <label class="f">الموبايل<input type="text" name="phone" required value="${esc(g ? '0' + g.phone.slice(2) : '')}" placeholder="010xxxxxxxx" inputmode="tel" class="ltr"></label>
         <label class="f">بيبلّغ التمام بـ<select name="channel">
           <option value="whatsapp" ${g?.channel !== 'ring' ? 'selected' : ''}>واتساب</option>
-          <option value="ring" ${g?.channel === 'ring' ? 'selected' : ''}>رنّة (من غير سمارت فون)</option></select></label>
+          <option value="ring" ${g?.channel === 'ring' ? 'selected' : ''}>رنّة أو SMS (من غير سمارت فون)</option></select></label>
         <label class="f">الدور<select name="role">
           <option value="guard" ${g?.role !== 'supervisor' ? 'selected' : ''}>فرد</option>
           <option value="supervisor" ${g?.role === 'supervisor' ? 'selected' : ''}>مشرف</option></select></label>
-        <label class="f">المؤهلات (مفصولة بفاصلة)<input type="text" name="qualifications" value="${esc((g?.qualifications || []).join('، '))}" placeholder="خبرة بنوك، رخصة سلاح"></label>
         <label class="f">الأولوية في التعويض (الأقل أول)<input type="number" name="priority" value="${esc(g?.priority ?? 100)}"></label>
+        <label class="f">مؤهلات إضافية (مفصولة بفاصلة)<input type="text" name="qualifications" value="${esc((g?.qualifications || []).join('، '))}" placeholder="خبرة بنوك، رخصة سلاح"></label>
       </div>
       <div class="row" style="margin-top:10px">
         <label class="chk"><input type="checkbox" name="is_floater" ${g?.is_floater ? 'checked' : ''}> بديل راحات / بيطبّق في أكتر من مكان (بيوصله تكليف يومي)</label>
         <label class="chk"><input type="checkbox" name="active" ${!g || g.active ? 'checked' : ''}> شغال</label>
-      </div>
-      <label class="f" style="margin-top:10px">ملاحظات<textarea name="notes">${esc(g?.notes || '')}</textarea></label>
+      </div></fieldset>
 
-      <hr><h3>تفضيلاته في التعويض</h3>
-      <p class="muted">دي بتحدد مين يتعرض عليه الشيفت الأول. التصاريح والمؤهلات شروط إلزامية فوق كده.</p>
-      <div class="f" style="margin-bottom:8px"><span class="muted">المناطق اللي يقبل يروحها (لو مختارتش حاجة = كلها)</span><div class="row">${checks('allowed_area_ids', d.areas, p.allowed_area_ids || [])}</div></div>
-      <div class="f" style="margin-bottom:8px"><span class="muted">مواقع بيفضّلها (يتعرض عليه الأول)</span><div class="row">${checks('preferred_site_ids', sites, p.preferred_site_ids || [])}</div></div>
-      <div class="f" style="margin-bottom:8px"><span class="muted">مواقع مايروحهاش</span><div class="row">${checks('blocked_site_ids', sites, p.blocked_site_ids || [])}</div></div>
+      <fieldset><legend>المؤهل والتجنيد والسن والفيش</legend><div class="form-grid">
+        <label class="f">المؤهل${select('education', EDUCATION, g?.education || 'diploma')}</label>
+        <label class="f">التجنيد${select('military', MILITARY, g?.military || 'done')}</label>
+        <label class="f">سنة الميلاد<input type="number" name="birth_year" min="1940" max="${year - 16}" value="${esc(g?.birth_year || '')}"></label>
+        <label class="f">الفيش والتشبيه<select name="record_clean">
+          <option value="1" ${g?.record_clean !== false ? 'selected' : ''}>سليم</option>
+          <option value="0" ${g?.record_clean === false ? 'selected' : ''}>مش سليم</option></select></label>
+        <label class="f">تاريخ طلوع الفيش<input type="date" name="record_date" value="${esc(g?.record_date || '')}"></label>
+      </div>
+      ${rec ? `<p class="small" style="margin-top:6px">الفيش: <span class="pill ${rec.ok ? 'st-ok' : 'st-bad'}">${rec.label}</span>${rec.expires ? ` صالح لحد ${dm(rec.expires)} (${months} شهور)` : ''}</p>` : ''}
+      </fieldset>
+
+      <fieldset><legend>تفضيلاته في التعويض</legend>
+      <p class="muted small">دي بتحدد ترتيب العرض. شروط المواقع إلزامية فوق كده.</p>
+      <div class="f" style="margin-bottom:8px"><span class="muted">مواقع بيفضّلها (يتعرض عليه الأول)</span><div class="row">${sites.map((s) =>
+        `<label class="chk"><input type="checkbox" name="preferred_site_ids" value="${s.id}" ${(p.preferred_site_ids || []).includes(s.id) ? 'checked' : ''}>${esc(s.name)}</label>`).join(' ')}</div></div>
       <div class="row" style="margin-bottom:8px"><span class="muted">الشيفتات:</span>
         <label class="chk"><input type="checkbox" name="shift_kinds" value="day" ${(p.shift_kinds || []).includes('day') ? 'checked' : ''}> صبح</label>
         <label class="chk"><input type="checkbox" name="shift_kinds" value="night" ${(p.shift_kinds || []).includes('night') ? 'checked' : ''}> ليل</label>
         <label class="chk"><input type="checkbox" name="accepts_double" ${p.accepts_double ? 'checked' : ''}> يقبل شيفت ورا شيفت</label></div>
       <div class="row"><span class="muted">الأيام المتاح فيها:</span>
         ${DAYS.map((n, i) => `<label class="chk"><input type="checkbox" name="available_days" value="${i}" ${(p.available_days || []).includes(i) ? 'checked' : ''}>${n}</label>`).join('')}</div>
+      </fieldset>
+      <label class="f" style="margin-top:10px">ملاحظات<textarea name="notes">${esc(g?.notes || '')}</textarea></label>
       <div class="row" style="margin-top:14px"><button class="btn primary" type="submit">حفظ</button><a class="btn" href="#/guards">إلغاء</a></div>
     </form>
-    ${g ? `<div class="card"><h3>تصاريح الدخول</h3>
-      ${permits.length ? `<table class="t"><tr><th>الموقع</th><th>ساري لحد</th><th></th></tr>
-        ${permits.map((x) => `<tr><td>${esc(ctx.idx.site.get(x.site_id)?.name)}</td>
-          <td>${dm(x.valid_until)} ${x.valid_until < today ? '<span class="pill st-bad">منتهي</span>' : ''}</td>
-          <td><button class="btn sm bad" data-act="delPermit" data-id="${x.id}">حذف</button></td></tr>`).join('')}</table>` : '<p class="muted">مفيش تصاريح.</p>'}
-      <form data-form="permit" class="row" style="margin-top:10px">
-        <input type="hidden" name="guard_id" value="${g.id}">
-        <label class="f">الموقع<select name="site_id" required>${opts(sites.filter((s) => s.permit_required), '', 'name', 'id', '— اختار —')}</select></label>
-        <label class="f">ساري لحد<input type="date" name="valid_until" required></label>
-        <button class="btn" type="submit" style="align-self:end">إضافة تصريح</button>
-      </form></div>` : '<p class="muted">احفظ الفرد الأول، وبعدين تقدر تضيف تصاريحه.</p>'}`;
+    ${g ? checklist(ctx, g, sites) : '<p class="muted">احفظ الفرد الأول، وبعدين هتظهر قايمة الأماكن اللي ينفع يروحها.</p>'}`;
 }
 
-export const changes = { q: (ctx, el) => { ctx.state.q = el.value; } };
+function checklist(ctx, g, sites) {
+  const today = isoDate(ctx.now());
+  return `<div class="card"><h3>${icon('building')} الأماكن اللي ينفع يروحها</h3>
+    <p class="muted small">بتتحسب لوحدها من بياناته وشروط كل موقع. تقدر تشيله من موقع بإيدك، وتسجّل تاريخ انتهاء التصريح للمواقع اللي محتاجة تصريح.</p>
+    ${sites.map((s) => {
+      const link = linkOf(ctx, g.id, s.id);
+      const why = siteCheck(ctx, g, s);
+      return `<div class="check">
+        <span class="light ${why.length ? 'bad' : 'ok'}" style="animation:none"></span>
+        <div style="flex:1"><b>${esc(s.name)}</b>${s.permit_required ? ' <span class="tag gold">تصريح</span>' : ''}
+          ${why.length ? `<div class="why">${esc(why.join(' · '))}</div>` : '<div class="okw">ينفع</div>'}</div>
+        ${s.permit_required ? `<label class="f small">التصريح لحد<input type="date" value="${esc(link?.permit_until || '')}" data-change="permit" data-g="${g.id}" data-s="${s.id}"
+          style="${link?.permit_until && link.permit_until < today ? 'border-color:var(--bad)' : ''}"></label>` : ''}
+        <label class="chk small"><input type="checkbox" ${link?.blocked ? '' : 'checked'} data-change="block" data-g="${g.id}" data-s="${s.id}"> مسموح</label>
+      </div>`;
+    }).join('')}</div>`;
+}
+
+export const changes = {
+  permit: async (ctx, el) => {
+    await ctx.api.saveGuardSite({ guard_id: el.dataset.g, site_id: el.dataset.s, permit_until: el.value || null });
+    await ctx.refresh({ force: true });
+    return el.value ? 'التصريح اتسجّل' : 'التصريح اتشال';
+  },
+  block: async (ctx, el) => {
+    await ctx.api.saveGuardSite({ guard_id: el.dataset.g, site_id: el.dataset.s, blocked: !el.checked });
+    await ctx.refresh({ force: true });
+    return el.checked ? 'رجع مسموح' : 'اتشال من الموقع ده';
+  },
+};
+
+export const actions = {
+  gf: async (ctx, el) => { ctx.state.gf = el.dataset.k; },
+};
+
+export function guardFromForm(fd) {
+  const phone = normalizePhone(fd.get('phone'));
+  return {
+    name: String(fd.get('name')).trim(), phone, channel: fd.get('channel'),
+    role: fd.get('role'), is_floater: fd.get('is_floater') === 'on', active: fd.get('active') === 'on',
+    qualifications: csv(fd.get('qualifications')), priority: Number(fd.get('priority') || 100), notes: String(fd.get('notes') || ''),
+    education: fd.get('education'), military: fd.get('military'),
+    birth_year: fd.get('birth_year') ? Number(fd.get('birth_year')) : null,
+    record_clean: fd.get('record_clean') === '1', record_date: fd.get('record_date') || null,
+  };
+}
 
 export const forms = {
   save: async (ctx, fd) => {
-    const phone = normalizePhone(fd.get('phone'));
-    if (!/^20\d{10}$/.test(phone)) throw new Error('رقم الموبايل مش مظبوط');
-    const dup = ctx.data.guards.find((x) => x.phone === phone && x.id !== fd.get('id'));
+    const g = guardFromForm(fd);
+    if (!/^20\d{10}$/.test(g.phone)) throw new Error('رقم الموبايل مش مظبوط');
+    const dup = ctx.data.guards.find((x) => x.phone === g.phone && x.id !== fd.get('id'));
     if (dup) throw new Error(`الرقم ده متسجّل لـ ${dup.name}`);
-    const g = {
-      name: String(fd.get('name')).trim(), phone, area_id: fd.get('area_id') || null, channel: fd.get('channel'),
-      role: fd.get('role'), is_floater: fd.get('is_floater') === 'on', active: fd.get('active') === 'on',
-      qualifications: csv(fd.get('qualifications')), priority: Number(fd.get('priority') || 100), notes: String(fd.get('notes') || ''),
-    };
     if (fd.get('id')) g.id = fd.get('id');
     const prefs = {
-      allowed_area_ids: formList(fd, 'allowed_area_ids'), preferred_site_ids: formList(fd, 'preferred_site_ids'),
-      blocked_site_ids: formList(fd, 'blocked_site_ids'), shift_kinds: formList(fd, 'shift_kinds'),
+      preferred_site_ids: formList(fd, 'preferred_site_ids'), shift_kinds: formList(fd, 'shift_kinds'),
       available_days: formList(fd, 'available_days').map(Number), accepts_double: fd.get('accepts_double') === 'on',
     };
     const id = await ctx.api.saveGuard(g, prefs);
     ctx.go('#/guards/' + id);
     return 'اتحفظ';
   },
-  permit: async (ctx, fd) => {
-    await ctx.api.savePermit({ guard_id: fd.get('guard_id'), site_id: fd.get('site_id'), valid_until: fd.get('valid_until') });
-    return 'التصريح اتضاف';
-  },
-};
-
-export const actions = {
-  delPermit: async (ctx, el) => { await ctx.api.deletePermit(el.dataset.id); return 'التصريح اتحذف'; },
 };

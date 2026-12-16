@@ -30,7 +30,7 @@ function card(ctx, i, now) {
     extra.push(`<button class="btn sm ok" data-act="present" data-id="${a.id}" data-inbox="${i.id}">طلع حاضر</button>`);
     extra.push(`<button class="btn sm bad" data-act="absent" data-id="${a.id}" data-inbox="${i.id}">محتاج بديل</button>`);
   }
-  if (i.kind === 'no_candidate') extra.push('<a class="btn sm" href="#/replacements">اختار بديل بنفسك</a>');
+  if (['no_candidate', 'escalation'].includes(i.kind) && a) extra.push(`<button class="btn sm primary" data-act="openPick" data-id="${a.id}">اختار بديل بنفسك</button>`);
   return `
   <div class="card item ${i.priority === 0 ? 'prio0' : ''}">
     <div style="flex:1">
