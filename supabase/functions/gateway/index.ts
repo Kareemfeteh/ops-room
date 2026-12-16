@@ -2,7 +2,7 @@
 // POST  header: x-gateway-secret
 //   {"event": "call", "from": "01000000001"}
 //   {"event": "sms",  "from": "01000000001", "body": "وصلت"}
-//   {"event": "heartbeat"}
+//   {"event": "heartbeat", "battery": 87}
 import { db, json, normalizePhone, understand } from '../_shared/common.ts';
 
 Deno.serve(async (req) => {
@@ -16,7 +16,9 @@ Deno.serve(async (req) => {
   const at = data.at ? new Date(data.at).toISOString() : new Date().toISOString();
 
   if (data.event === 'heartbeat') {
-    await db.from('messages').insert({ direction: 'in', channel: 'ring', phone: 'gateway', body: 'heartbeat', intent: 'heartbeat' });
+    const battery = Number.parseInt(String(data.battery ?? ''), 10);
+    const { error } = await db.rpc('device_heartbeat', { p_battery: Number.isFinite(battery) ? battery : null });
+    if (error) return json({ ok: false, error: error.message }, 500);
     return json({ ok: true });
   }
 

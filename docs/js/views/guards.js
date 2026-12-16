@@ -1,8 +1,8 @@
 // الأفراد: البيانات الأساسية، المؤهل والتجنيد والسن والفيش، التفضيلات، وقايمة الأماكن اللي ينفع يروحها
-import { esc, tel, channelLabel, dm, isoDate } from '../ui.js?v=2';
-import { icon } from '../icons.js?v=2';
-import { EDUCATION, MILITARY, eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=2';
-import { csv, formList, siteCheck, linkOf } from './shared.js?v=2';
+import { esc, tel, channelLabel, dm, isoDate } from '../ui.js?v=3';
+import { icon } from '../icons.js?v=3';
+import { EDUCATION, MILITARY, eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=3';
+import { csv, formList, siteCheck, linkOf } from './shared.js?v=3';
 
 export const title = 'الأفراد';
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -60,7 +60,7 @@ function select(name, list, val) {
 function editor(ctx, g) {
   const d = ctx.data;
   const now = ctx.now(), months = d.settings.record_valid_months || 3;
-  const p = (g && d.prefs[g.id]) || { preferred_site_ids: [], shift_kinds: ['day', 'night'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false };
+  const p = (g && d.prefs[g.id]) || { preferred_site_ids: [], shift_kinds: ['day', 'night', 'full'], available_days: [0, 1, 2, 3, 4, 5, 6], accepts_double: false };
   const sites = d.sites.filter((s) => s.active).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   const year = new Date(now).getFullYear();
   const rec = g ? recordStatus(g, now, months) : null;
@@ -105,6 +105,7 @@ function editor(ctx, g) {
       <div class="row" style="margin-bottom:8px"><span class="muted">الشيفتات:</span>
         <label class="chk"><input type="checkbox" name="shift_kinds" value="day" ${(p.shift_kinds || []).includes('day') ? 'checked' : ''}> صبح</label>
         <label class="chk"><input type="checkbox" name="shift_kinds" value="night" ${(p.shift_kinds || []).includes('night') ? 'checked' : ''}> ليل</label>
+        <label class="chk"><input type="checkbox" name="shift_kinds" value="full" ${(p.shift_kinds || []).includes('full') ? 'checked' : ''}> 24 ساعة</label>
         <label class="chk"><input type="checkbox" name="accepts_double" ${p.accepts_double ? 'checked' : ''}> يقبل شيفت ورا شيفت</label></div>
       <div class="row"><span class="muted">الأيام المتاح فيها:</span>
         ${DAYS.map((n, i) => `<label class="chk"><input type="checkbox" name="available_days" value="${i}" ${(p.available_days || []).includes(i) ? 'checked' : ''}>${n}</label>`).join('')}</div>
@@ -112,7 +113,7 @@ function editor(ctx, g) {
       <label class="f" style="margin-top:10px">ملاحظات<textarea name="notes">${esc(g?.notes || '')}</textarea></label>
       <div class="row" style="margin-top:14px"><button class="btn primary" type="submit">حفظ</button><a class="btn" href="#/guards">إلغاء</a></div>
     </form>
-    ${g ? checklist(ctx, g, sites) : '<p class="muted">احفظ الفرد الأول، وبعدين هتظهر قايمة الأماكن اللي ينفع يروحها.</p>'}`;
+    ${g ? checklist(ctx, g, sites) + adjustments(ctx, g) : '<p class="muted">احفظ الفرد الأول، وبعدين هتظهر قايمة الأماكن اللي ينفع يروحها.</p>'}`;
 }
 
 function checklist(ctx, g, sites) {
@@ -133,6 +134,25 @@ function checklist(ctx, g, sites) {
     }).join('')}</div>`;
 }
 
+function adjustments(ctx, g) {
+  const list = ctx.data.adjustments.filter((x) => x.guard_id === g.id).sort((a, b) => b.day.localeCompare(a.day));
+  const s = ctx.data.settings;
+  return `<div class="card"><h3>${icon('money')} الخصومات والمكافآت</h3>
+    <p class="muted small">الخصم التلقائي من الإعدادات: غياب من غير ما يبلّغ ${s.deduct_absent || 0} ج، غياب بعد ما بلّغ ${s.deduct_absent_notified || 0} ج، تأخير ${s.deduct_late || 0} ج.
+      بيتحسب لوحده في تقرير الشهر. هنا بتضيف خصم أو مكافأة بإيدك (أو تلغي خصم تلقائي بمكافأة بنفس المبلغ).</p>
+    ${list.length ? `<table class="t"><tr><th>اليوم</th><th>المبلغ</th><th>السبب</th><th></th></tr>
+      ${list.map((x) => `<tr><td class="mono">${dm(x.day)}</td><td><b style="color:${x.amount < 0 ? 'var(--bad)' : 'var(--ok)'}" class="mono">${x.amount > 0 ? '+' : ''}${x.amount}</b></td>
+        <td>${esc(x.reason || '')}</td><td><button class="btn sm ghost" data-act="delAdj" data-id="${x.id}">${icon('close')}</button></td></tr>`).join('')}</table>` : ''}
+    <form data-form="adj" class="form-grid" style="margin-top:10px">
+      <input type="hidden" name="guard_id" value="${g.id}">
+      <label class="f">النوع<select name="kind"><option value="-1">خصم</option><option value="1">مكافأة</option></select></label>
+      <label class="f">المبلغ (جنيه)<input type="number" name="amount" min="1" required></label>
+      <label class="f">اليوم<input type="date" name="day" value="${isoDate(ctx.now())}" required></label>
+      <label class="f">السبب<input type="text" name="reason" placeholder="مثلاً: نام في الوردية"></label>
+      <div style="align-self:end"><button class="btn" type="submit">إضافة</button></div>
+    </form></div>`;
+}
+
 export const changes = {
   permit: async (ctx, el) => {
     await ctx.api.saveGuardSite({ guard_id: el.dataset.g, site_id: el.dataset.s, permit_until: el.value || null });
@@ -147,6 +167,11 @@ export const changes = {
 };
 
 export const actions = {
+  delAdj: async (ctx, el) => {
+    const ok = await ctx.confirm({ title: 'تمسح ده؟', ok: 'امسح', danger: true });
+    if (!ok) return null;
+    await ctx.api.deleteAdjustment(el.dataset.id); return 'اتمسح';
+  },
   gf: async (ctx, el) => { ctx.state.gf = el.dataset.k; },
 };
 
@@ -163,6 +188,13 @@ export function guardFromForm(fd) {
 }
 
 export const forms = {
+  adj: async (ctx, fd, form) => {
+    const amount = Number(fd.get('amount')) * Number(fd.get('kind'));
+    if (!amount) throw new Error('اكتب المبلغ');
+    await ctx.api.saveAdjustment({ guard_id: fd.get('guard_id'), day: fd.get('day'), amount, reason: String(fd.get('reason') || '').trim() });
+    form.reset();
+    return amount < 0 ? 'الخصم اتسجّل' : 'المكافأة اتسجّلت';
+  },
   save: async (ctx, fd) => {
     const g = guardFromForm(fd);
     if (!/^20\d{10}$/.test(g.phone)) throw new Error('رقم الموبايل مش مظبوط');

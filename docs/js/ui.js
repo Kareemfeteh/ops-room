@@ -23,6 +23,8 @@ export const INBOX_KIND = {
   unclear:        { label: 'محتاجة رد',        cls: 'st-warn' },
   notify_client:  { label: 'بلّغ العميل',      cls: 'st-info' },
   info:           { label: 'معلومة',           cls: 'st-muted' },
+  surprise:       { label: 'تمام مفاجئ',       cls: 'st-mgr' },
+  device:         { label: 'موبايل التمام',    cls: 'st-bad' },
 };
 
 export const REQ_KIND = { loan: 'سلفة', leave: 'إجازة', salary: 'سؤال المرتب', other: 'طلب' };
@@ -76,3 +78,9 @@ export function opts(list, selected, labelKey = 'name', valueKey = 'id', empty) 
   const head = empty != null ? `<option value="">${esc(empty)}</option>` : '';
   return head + list.map((x) => `<option value="${esc(x[valueKey])}" ${String(x[valueKey]) === String(selected ?? '') ? 'selected' : ''}>${esc(x[labelKey])}</option>`).join('');
 }
+
+export const INTENT = {
+  checkin: 'تمام / وصلت', late: 'هيتأخر', sick: 'مش جاي', loan: 'سلفة', leave: 'إجازة', salary: 'المرتب', emergency: 'طوارئ',
+  accept: 'موافق', decline: 'رافض', location: 'لوكيشن', unknown: 'مش مفهومة', cancel_checkin: 'لغى التمام', call_request: 'عايز مكالمة',
+  unmatched: 'من غير شيفت', unknown_number: 'رقم مش متسجّل', surprise_ok: 'رد على تمام مفاجئ', loan_amount: 'مبلغ السلفة', leave_dates: 'تواريخ الإجازة',
+};

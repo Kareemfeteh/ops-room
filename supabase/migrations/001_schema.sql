@@ -37,6 +37,9 @@ create table sites (
   record_required          boolean not null default false,  -- فيش وتشبيه سليم وساري
   entry_instructions       text,                            -- بتتبعت للبديل مع العرض
   landline                 text,                            -- رنّة من الرقم ده = الفرد في الموقع فعلاً
+  pattern                  text not null default '12' check (pattern in ('24', '12', '8', 'custom')),  -- نظام الورديات
+  shift_start              time not null default '08:00',   -- أول وردية بتبدأ إمتى
+  posts                    int not null default 1 check (posts between 1 and 20),  -- كام فرد في الوردية
   active                   boolean not null default true
 );
 
@@ -64,7 +67,7 @@ create table guards (
 create table guard_preferences (
   guard_id           uuid primary key references guards(id) on delete cascade,
   preferred_site_ids uuid[] not null default '{}',
-  shift_kinds        text[] not null default '{day,night}',
+  shift_kinds        text[] not null default '{day,night,full}',  -- full = وردية 24 ساعة
   available_days     int[]  not null default '{0,1,2,3,4,5,6}', -- 0 = الأحد
   accepts_double     boolean not null default false              -- يقبل شيفت ورا شيفت من غير راحة
 );
@@ -84,10 +87,16 @@ create table rota (
   id         uuid primary key default gen_random_uuid(),
   site_id    uuid not null references sites(id) on delete cascade,
   guard_id   uuid not null references guards(id) on delete cascade,
-  weekdays   int[] not null default '{0,1,2,3,4,5,6}',   -- 0 = الأحد
+  weekdays   int[] not null default '{0,1,2,3,4,5,6}',   -- 0 = الأحد (لو مفيش دورة)
   start_time time not null,
   end_time   time not null,
-  active     boolean not null default true
+  position   int not null default 0,                     -- ترتيب الفرد في فريق الموقع
+  cycle_on   int,                                        -- دورة: يشتغل كام يوم
+  cycle_off  int,                                        -- ويريّح كام يوم (مثلاً 24 ساعة شغل و48 راحة = 1 و 2)
+  cycle_start date,                                      -- أول يوم شغل في الدورة
+  active     boolean not null default true,
+  check ((cycle_on is null) = (cycle_off is null) and (cycle_on is null) = (cycle_start is null)),
+  check (cycle_on is null or (cycle_on > 0 and cycle_off >= 0))
 );
 
 -- أيام مش متاح فيها (إجازة متوافق عليها مثلاً)
@@ -168,7 +177,7 @@ create table inbox (
   id            uuid primary key default gen_random_uuid(),
   area_id       uuid references areas(id),
   kind          text not null check (kind in
-                  ('emergency', 'call_requested', 'unclear', 'escalation', 'no_candidate', 'info', 'notify_client')),
+                  ('emergency', 'call_requested', 'unclear', 'escalation', 'no_candidate', 'info', 'notify_client', 'surprise', 'device')),
   priority      int not null default 5,  -- 0 = الأعلى
   guard_id      uuid references guards(id) on delete set null,
   site_id       uuid references sites(id) on delete set null,
@@ -176,6 +185,8 @@ create table inbox (
   title         text not null,
   body          text,
   status        text not null default 'open' check (status in ('open', 'resolved')),
+  outcome       text,      -- نتيجة المكالمة أو القرار
+  outcome_note  text,
   created_at    timestamptz not null default now(),
   resolved_at   timestamptz
 );
@@ -198,6 +209,7 @@ create table offers (
   guard_id     uuid not null references guards(id) on delete cascade,
   status       text not null default 'pending' check (status in
                  ('pending', 'accepted', 'declined', 'timeout', 'superseded')),
+  source       text not null default 'system' check (source in ('system', 'manager')),  -- مين اختار الفرد
   sent_at      timestamptz not null default now(),
   expires_at   timestamptz not null,
   responded_at timestamptz
@@ -256,6 +268,66 @@ create table settings (
   record_valid_months             int not null default 3,   -- صلاحية الفيش والتشبيه
   owner_phone                     text,                     -- الملخص اليومي بيروحله
   summary_hour                    int not null default 22,
-  region_name                     text not null default 'التجمع الخامس'
+  region_name                     text not null default 'التجمع الخامس',
+  shadow_mode                     boolean not null default true,   -- وضع المراقبة: بيقرر ومابيبعتش
+  deduct_absent                   numeric not null default 0,      -- خصم الغياب من غير ما يبلّغ (جنيه)
+  deduct_absent_notified          numeric not null default 0,      -- خصم الغياب بعد ما بلّغ
+  deduct_late                     numeric not null default 0,      -- خصم التأخير
+  surprise_enabled                boolean not null default false,  -- تمام مفاجئ للمواقع اللي من غير مشرف
+  surprise_timeout_minutes        int not null default 15,
+  device_alert_minutes            int not null default 10          -- موبايل التمام يعتبر فاصل بعد كام دقيقة من غير إشارة
 );
 insert into settings (id) values (1);
+
+-- سجل قرارات الإدارة (مين عمل إيه وإمتى)
+create table audit_log (
+  id         bigserial primary key,
+  at         timestamptz not null default now(),
+  actor      uuid default auth.uid(),
+  actor_name text,
+  action     text not null,
+  details    text
+);
+create index audit_log_at on audit_log (at desc);
+
+-- خصومات ومكافآت يدوية (الخصومات التلقائية بتتحسب من الإعدادات في التقرير)
+create table adjustments (
+  id         uuid primary key default gen_random_uuid(),
+  guard_id   uuid not null references guards(id) on delete cascade,
+  day        date not null,
+  amount     numeric not null,           -- بالسالب = خصم، بالموجب = مكافأة
+  reason     text,
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now()
+);
+
+-- مراجعة فهم الرسايل (لتقييم وضع المراقبة)
+create table message_reviews (
+  message_id     bigint primary key references messages(id) on delete cascade,
+  ok             boolean not null,
+  correct_intent text,
+  reviewed_at    timestamptz not null default now()
+);
+
+-- التمام المفاجئ للمواقع اللي من غير مشرف
+create table surprise_checks (
+  id            uuid primary key default gen_random_uuid(),
+  assignment_id uuid not null references assignments(id) on delete cascade,
+  guard_id      uuid not null references guards(id) on delete cascade,
+  site_id       uuid not null references sites(id) on delete cascade,
+  method        text not null check (method in ('location', 'landline')),
+  status        text not null default 'pending' check (status in ('pending', 'passed', 'failed')),
+  sent_at       timestamptz not null default now(),
+  deadline      timestamptz not null,
+  responded_at  timestamptz
+);
+create index surprise_pending on surprise_checks (guard_id) where status = 'pending';
+
+-- حالة موبايل التمام (Android)
+create table device_status (
+  id             int primary key default 1 check (id = 1),
+  last_heartbeat timestamptz,
+  battery        int,
+  alerted        boolean not null default false
+);
+insert into device_status (id) values (1);

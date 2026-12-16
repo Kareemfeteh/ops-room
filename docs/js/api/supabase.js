@@ -1,6 +1,6 @@
 // الوضع الحقيقي: نفس شكل mock.js، بس البيانات والقواعد في Supabase.
 // الصلاحيات بتتطبق في الداتابيز (RLS)، فاللوحة مابتقررش حاجة لوحدها.
-import { CONFIG } from '../config.js?v=2';
+import { CONFIG } from '../config.js?v=3';
 
 let sb = null;
 let me = null;
@@ -32,7 +32,7 @@ export const api = {
     let t = null;
     const later = () => { clearTimeout(t); t = setTimeout(fn, 400); };
     const ch = sb.channel('ops-live');
-    ['assignments', 'inbox', 'requests', 'replacement_requests', 'offers', 'messages']
+    ['assignments', 'inbox', 'requests', 'replacement_requests', 'offers', 'messages', 'surprise_checks', 'device_status', 'audit_log']
       .forEach((table) => ch.on('postgres_changes', { event: '*', schema: 'public', table }, later));
     ch.subscribe();
     const poll = setInterval(fn, 60_000);   // احتياطي لو الاتصال اللحظي فصل
@@ -43,7 +43,9 @@ export const api = {
     const from = new Date(Date.now() - 2 * 86400e3).toISOString();
     const to = new Date(Date.now() + 14 * 86400e3).toISOString();
     const recent = new Date(Date.now() - 30 * 86400e3).toISOString();
-    const [areas, sites, guards, prefs, guardSites, rota, unavail, assignments, messages, requests, inbox, replacements, offers, settings] =
+    const adjFrom = new Date(Date.now() - 62 * 86400e3).toISOString().slice(0, 10);
+    const [areas, sites, guards, prefs, guardSites, rota, unavail, assignments, messages, requests, inbox, replacements, offers, settings,
+      audit, adjustments, surprises, device] =
       await Promise.all([
         sb.from('areas').select('*').order('name'),
         sb.from('sites').select('*').order('name'),
@@ -59,20 +61,49 @@ export const api = {
         sb.from('replacement_requests').select('*').or(`status.in.(open,escalated),created_at.gte."${from}"`),
         sb.from('offers').select('*').gte('sent_at', from),
         sb.from('settings').select('*').eq('id', 1).single(),
+        sb.from('audit_log').select('*').order('at', { ascending: false }).limit(300),
+        sb.from('adjustments').select('*').gte('day', adjFrom),
+        sb.from('surprise_checks').select('*').gte('sent_at', from),
+        sb.from('device_status').select('*').eq('id', 1).single(),
       ].map((q) => q.then(must)));
+    const ids = messages.map((m) => m.id);
+    const revRows = ids.length ? must(await sb.from('message_reviews').select('*').in('message_id', ids)) : [];
+    const reviews = {};
+    revRows.forEach((r) => { reviews[r.message_id] = r; });
     const prefMap = {};
     prefs.forEach((p) => { prefMap[p.guard_id] = p; });
     return { areas, sites, guards, prefs: prefMap, guardSites, rota: rota.map(fromDbRota), unavail, assignments, messages: messages.reverse(),
-      requests, inbox, replacements, offers, settings, me };
+      requests, inbox, replacements, offers, settings, me, audit: audit.reverse(), adjustments, reviews, surprises,
+      device: { ...device, online: true } };
   },
 
   candidates: async (reqId) => must(await sb.rpc('replacement_candidates', { p_request: reqId })),
   async eligibleForAssignment(aid) {
-    const rows = must(await sb.rpc('assignment_eligibility', { p_assignment: aid }));
-    return {
-      eligible: rows.filter((r) => !r.reasons?.length).map((r) => ({ ...r, absences: null })),
-      rejected: rows.filter((r) => r.reasons?.length),
-    };
+    return split(must(await sb.rpc('assignment_eligibility', { p_assignment: aid })));
+  },
+  async slotEligibility(siteId, startsAt, endsAt) {
+    return split(must(await sb.rpc('slot_eligibility', { p_site: siteId, p_start: startsAt, p_end: endsAt })));
+  },
+  assignGap: async (siteId, startsAt, endsAt, guardId) => must(await sb.rpc('assign_gap', { p_site: siteId, p_start: startsAt, p_end: endsAt, p_guard: guardId })),
+  surprise: async (aid) => must(await sb.rpc('manager_surprise', { p_assignment: aid })),
+  logAudit: async (action, details) => { await sb.from('audit_log').insert({ action, details: details || '', actor: me?.user_id, actor_name: me?.name }); },
+  saveAdjustment: async (x) => must(await sb.from('adjustments').insert(x)),
+  deleteAdjustment: async (id) => must(await sb.from('adjustments').delete().eq('id', id)),
+  reviewMessage: async (id, ok, correct) => must(await sb.from('message_reviews').upsert({ message_id: id, ok, correct_intent: correct || null, reviewed_at: new Date().toISOString() })),
+  async evalData(days = 7) {
+    const from = new Date(Date.now() - days * 86400e3).toISOString();
+    const [messages, offers, replacements, surprises] = await Promise.all([
+      sb.from('messages').select('*').eq('direction', 'in').neq('intent', 'heartbeat').gte('created_at', from).limit(5000),
+      sb.from('offers').select('*').gte('sent_at', from),
+      sb.from('replacement_requests').select('*').gte('created_at', from),
+      sb.from('surprise_checks').select('*').gte('sent_at', from),
+    ].map((q) => q.then(must)));
+    const ids = messages.map((m) => m.id);
+    const reviews = [];
+    for (let i = 0; i < ids.length; i += 300) reviews.push(...must(await sb.from('message_reviews').select('*').in('message_id', ids.slice(i, i + 300))));
+    const count = async (status) => (await sb.from('outbox').select('id', { count: 'exact', head: true }).eq('status', status).gte('created_at', from)).count || 0;
+    const outbox = { sent: await count('sent'), skipped: await count('skipped'), failed: await count('failed') };
+    return { messages, reviews, offers, replacements, outbox, surprises };
   },
   offerTo: async (aid, guardId) => must(await sb.rpc('offer_to_assignment', { p_assignment: aid, p_guard: guardId })),
 
@@ -82,7 +113,7 @@ export const api = {
   decideRequest: async (id, approve, amount = null, note = null) =>
     must(await sb.rpc('decide_request', { p_id: id, p_approve: approve, p_amount: amount, p_note: note })),
   answerRequest: async (id, text, remember = false) => must(await sb.rpc('answer_request', { p_id: id, p_text: text, p_remember: remember })),
-  resolveInbox: async (id) => must(await sb.rpc('resolve_inbox', { p_id: id })),
+  resolveInbox: async (id, outcome = null, note = null) => must(await sb.rpc('resolve_inbox', { p_id: id, p_outcome: outcome, p_note: note })),
   sendText: async (guardId, body) => must(await sb.rpc('send_text', { p_guard: guardId, p_body: body })),
 
   async saveGuard(g, prefs) {
@@ -93,7 +124,12 @@ export const api = {
   saveGuardSite: async (l) => must(await sb.from('guard_sites').upsert(l, { onConflict: 'guard_id,site_id' })),
   async saveRota(r) {
     must(await sb.from('rota').upsert(toDbRota(r)));
-    await sb.rpc('generate_rota').then(() => null, () => null);   // لو مش مسموح من اللوحة، الـ tick بيعملها
+    // لو سطر اتعدّل: الشيفتات الجاية منه تتعمل تاني بالمواعيد الجديدة
+    if (r.id) must(await sb.rpc('reset_rota_future', { p_rota: r.id }));
+    else await sb.rpc('generate_rota').then(() => null, () => null);
+  },
+  async setRotaOrder(siteId, ids) {
+    for (let k = 0; k < ids.length; k++) must(await sb.from('rota').update({ position: k }).eq('id', ids[k]));
   },
   async deleteRota(id) {
     must(await sb.from('assignments').update({ status: 'cancelled' }).eq('rota_id', id).eq('status', 'scheduled').gt('starts_at', new Date().toISOString()));
@@ -119,11 +155,12 @@ export const api = {
   async monthData(month) {   // month = 'YYYY-MM'
     const from = new Date(month + '-01T00:00:00');
     const to = new Date(from); to.setMonth(to.getMonth() + 1);
-    const [assignments, requests] = await Promise.all([
+    const [assignments, requests, adjustments] = await Promise.all([
       sb.from('assignments').select('*').gte('starts_at', from.toISOString()).lt('starts_at', to.toISOString()).order('starts_at'),
       sb.from('requests').select('*').gte('created_at', from.toISOString()).lt('created_at', to.toISOString()),
+      sb.from('adjustments').select('*').gte('day', month + '-01').lt('day', to.toISOString().slice(0, 10)),
     ].map((q) => q.then(must)));
-    return { assignments, requests };
+    return { assignments, requests, adjustments };
   },
   sendSummary: async () => { throw new Error('الملخص بيتبعت لوحده من السيرفر في ميعاده'); },
   saveSettings: async (s) => must(await sb.from('settings').update(s).eq('id', 1)),
@@ -131,8 +168,13 @@ export const api = {
 
 // الجدول الأسبوعي: اللوحة بتستخدم start/end، والداتابيز start_time/end_time
 const fromDbRota = (r) => ({ ...r, start: String(r.start_time).slice(0, 5), end: String(r.end_time).slice(0, 5) });
+const split = (rows) => ({
+  eligible: rows.filter((r) => !r.reasons?.length).map((r) => ({ ...r, guard_id: r.guard_id, absences: null })),
+  rejected: rows.filter((r) => r.reasons?.length),
+});
 const toDbRota = (r) => {
-  const out = { site_id: r.site_id, guard_id: r.guard_id, weekdays: r.weekdays, start_time: r.start, end_time: r.end, active: r.active ?? true };
+  const out = { site_id: r.site_id, guard_id: r.guard_id, weekdays: r.weekdays, start_time: r.start, end_time: r.end, active: r.active ?? true,
+    position: r.position ?? 0, cycle_on: r.cycle_on ?? null, cycle_off: r.cycle_off ?? null, cycle_start: r.cycle_start ?? null };
   if (r.id) out.id = r.id;
   return out;
 };

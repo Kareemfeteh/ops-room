@@ -1,8 +1,8 @@
 // إكسيل وتقارير: استيراد الأفراد والمواقع والجدول من ملف إكسيل، وتقرير الشهر
-import { esc, isoDate } from '../ui.js?v=2';
-import { icon } from '../icons.js?v=2';
-import { EDUCATION, MILITARY, eduLabel, milLabel } from '../domain/eligibility.js?v=2';
-import { normalizePhone } from './guards.js?v=2';
+import { esc, isoDate } from '../ui.js?v=3';
+import { icon } from '../icons.js?v=3';
+import { EDUCATION, MILITARY, eduLabel, milLabel } from '../domain/eligibility.js?v=3';
+import { normalizePhone } from './guards.js?v=3';
 
 export const title = 'إكسيل وتقارير';
 
@@ -125,7 +125,8 @@ function resolveRota(ctx, raw, errors) {
 // ===== التقرير الشهري =====
 async function monthlyReport(ctx, month) {
   const X = await xlsx();
-  const { assignments, requests } = await ctx.api.monthData(month);
+  const { assignments, requests, adjustments = [] } = await ctx.api.monthData(month);
+  const st = ctx.data.settings;
   const grace = (ctx.data.settings.grace_minutes || 15) * 60000;
   const T = (x) => new Date(x).getTime();
   const rows = ctx.data.guards.map((g) => {
@@ -133,7 +134,9 @@ async function monthlyReport(ctx, month) {
     const worked = mine.filter((a) => a.status === 'checked_in');
     const hours = worked.reduce((h, a) => h + (T(a.ends_at) - T(a.starts_at)) / 3600e3, 0);
     const leaveDays = new Set(mine.filter((a) => a.note === 'إجازة').map((a) => isoDate(a.starts_at))).size;
-    const absences = mine.filter((a) => ['absent', 'replaced'].includes(a.status) && a.note !== 'إجازة').length;
+    const absentRows = mine.filter((a) => ['absent', 'replaced'].includes(a.status) && a.note !== 'إجازة');
+    const absences = absentRows.length;
+    const notified = absentRows.filter((a) => a.note === 'بلّغ إنه مش جاي').length;
     const lates = worked.filter((a) => a.checked_in_at && T(a.checked_in_at) > T(a.starts_at) + grace).length;
     const loans = requests.filter((r) => r.guard_id === g.id && r.kind === 'loan' && r.status === 'approved').reduce((s, r) => s + Number(r.amount || 0), 0);
     return {
@@ -141,8 +144,12 @@ async function monthlyReport(ctx, month) {
       'شيفتات': mine.filter((a) => a.note !== 'إجازة').length, 'حضر': worked.length, 'ساعات': Math.round(hours * 10) / 10,
       'بدل حد': worked.filter((a) => a.replaces_assignment_id).length, 'غياب': absences, 'تأخير': lates,
       'أيام إجازة': leaveDays, 'سلف متوافق عليها (ج)': loans,
+      'خصم تلقائي (ج)': -((absences - notified) * (st.deduct_absent || 0) + notified * (st.deduct_absent_notified || 0) + lates * (st.deduct_late || 0)),
+      'خصومات ومكافآت يدوية (ج)': adjustments.filter((x) => x.guard_id === g.id).reduce((t, x) => t + Number(x.amount || 0), 0),
     };
-  }).filter((r) => r['شيفتات'] || r['أيام إجازة'] || r['سلف متوافق عليها (ج)']);
+  }).map((r) => ({ ...r, 'صافي الخصم والمكافأة (ج)': r['خصم تلقائي (ج)'] + r['خصومات ومكافآت يدوية (ج)'] }))
+    .filter((r) => r['شيفتات'] || r['أيام إجازة'] || r['سلف متوافق عليها (ج)'] || r['خصومات ومكافآت يدوية (ج)']);
+  const adjRows = adjustments.map((x) => ({ 'اليوم': x.day, 'الفرد': ctx.idx.guard.get(x.guard_id)?.name || '', 'المبلغ': Number(x.amount), 'السبب': x.reason || '' }));
   const STATUS_AR = { scheduled: 'مجدول', checked_in: 'حاضر', late: 'متأخر', absent: 'غائب', needs_manager: 'محتاج مدير', replaced: 'اتبدّل', cancelled: 'ملغي' };
   const hm = (t) => (t ? new Date(t).toTimeString().slice(0, 5) : '');
   const shifts = assignments.map((a) => ({
@@ -163,7 +170,7 @@ async function monthlyReport(ctx, month) {
     ws['!views'] = [{ rightToLeft: true }];
     X.utils.book_append_sheet(wb, ws, name);
   };
-  add(rows, 'ملخص الأفراد'); add(shifts, 'الشيفتات'); add(reqs, 'الطلبات');
+  add(rows, 'ملخص الأفراد'); add(shifts, 'الشيفتات'); add(reqs, 'الطلبات'); add(adjRows, 'خصومات ومكافآت');
   wb.Workbook = { Views: [{ RTL: true }] };
   X.writeFile(wb, `تقرير-${month}.xlsx`);
   return rows.length;
@@ -194,7 +201,7 @@ export function render(ctx) {
       </div>
       <div class="card">
         <h3>${icon('report')} تقرير الشهر</h3>
-        <p class="muted small">ملف إكسيل فيه لكل فرد: الشيفتات والساعات والغياب والتأخير وأيام الإجازة والسلف المتوافق عليها، وشيت بكل الشيفتات وشيت بالطلبات.</p>
+        <p class="muted small">ملف إكسيل فيه لكل فرد: الشيفتات والساعات والغياب والتأخير وأيام الإجازة والسلف، والخصومات التلقائية واليدوية والصافي. جاهز للمرتبات.</p>
         <div class="row"><input type="month" value="${month}" data-change="month">
           <button class="btn primary" data-act="report">${icon('sheet')} نزّل التقرير</button></div>
       </div>

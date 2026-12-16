@@ -1,6 +1,6 @@
 // حسابات بتستخدمها أكتر من شاشة
-import { isoDate } from '../ui.js?v=2';
-import { siteReasons, recordStatus } from '../domain/eligibility.js?v=2';
+import { isoDate } from '../ui.js?v=3';
+import { siteReasons, recordStatus } from '../domain/eligibility.js?v=3';
 
 const T = (x) => new Date(x).getTime();
 
@@ -65,3 +65,90 @@ export function bench(ctx) {
 
 export function formList(fd, name) { return fd.getAll(name).map(String).filter(Boolean); }
 export function csv(v) { return String(v || '').split(/[،,]/).map((s) => s.trim()).filter(Boolean); }
+
+// ===== نظام الورديات في كل موقع =====
+export const PATTERNS = {
+  '24': { label: 'وردية واحدة 24 ساعة', n: 1, h: 24 },
+  '12': { label: 'ورديتين 12 ساعة', n: 2, h: 12 },
+  '8': { label: '3 ورديات 8 ساعات', n: 3, h: 8 },
+  custom: { label: 'مواعيد خاصة', n: 0, h: 0 },
+};
+const hmToMin = (t) => { const [h, m] = String(t || '08:00').split(':').map(Number); return h * 60 + (m || 0); };
+const pad = (n) => String(n).padStart(2, '0');
+export const minToHm = (m) => `${pad(Math.floor(((m % 1440) + 1440) % 1440 / 60))}:${pad(((m % 60) + 60) % 60)}`;
+
+// الورديات المتوقعة في يوم (بداية اليوم بالمللي ثانية) حسب نظام الموقع
+export function siteSlots(site, dayStart) {
+  const p = PATTERNS[site.pattern] || PATTERNS.custom;
+  const first = hmToMin(site.shift_start);
+  return Array.from({ length: p.n }, (_, i) => {
+    const s = dayStart + (first + i * p.h * 60) * 60000;
+    return { i, start: s, end: s + p.h * 3600e3, from: minToHm(first + i * p.h * 60), to: minToHm(first + (i + 1) * p.h * 60) };
+  });
+}
+// أوقات الورديات كنص (للمحرّر)
+export function slotTimes(site) {
+  const p = PATTERNS[site.pattern] || PATTERNS.custom;
+  const first = hmToMin(site.shift_start);
+  return Array.from({ length: p.n }, (_, i) => ({ i, start: minToHm(first + i * p.h * 60), end: minToHm(first + (i + 1) * p.h * 60) }));
+}
+
+// الورديات اللي ناقصها أفراد (مفيش حد متسجّل فيها خالص)
+export function siteGaps(ctx, site, dayStart) {
+  const posts = site.posts || 1;
+  const T2 = (x) => new Date(x).getTime();
+  return siteSlots(site, dayStart).map((sl) => {
+    const len = sl.end - sl.start;
+    const covering = ctx.data.assignments.filter((a) => a.site_id === site.id && !['cancelled', 'replaced'].includes(a.status)
+      && Math.min(T2(a.ends_at), sl.end) - Math.max(T2(a.starts_at), sl.start) >= len / 2);
+    return { ...sl, site, missing: Math.max(0, posts - covering.length), covering };
+  }).filter((g) => g.missing > 0);
+}
+export function upcomingGaps(ctx, hours = 24) {
+  const now = ctx.now();
+  const [today] = dayBounds(now);
+  const out = [];
+  for (const site of ctx.data.sites.filter((s) => s.active)) {
+    for (const d of [today - 86400e3, today, today + 86400e3]) {
+      siteGaps(ctx, site, d).forEach((g) => { if (g.end > now && g.start < now + hours * 3600e3) out.push(g); });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+// مستوى التأهب
+export function alertLevel(ctx) {
+  const now = ctx.now(), d = ctx.data;
+  const T2 = (x) => new Date(x).getTime();
+  const crit = d.inbox.filter((i) => i.status === 'open' && i.priority === 0).length;
+  const esc = d.replacements.filter((r) => r.status === 'escalated').length;
+  const gaps = upcomingGaps(ctx, 24);
+  const gapNow = gaps.filter((g) => g.start <= now).length;
+  if (crit || esc || gapNow) {
+    return { level: 2, label: 'حرج', why: [crit && `${crit} تنبيه عاجل`, esc && `${esc} شيفت مفيش له بديل`, gapNow && `${gapNow} وردية مكشوفة دلوقتي`].filter(Boolean).join(' · ') };
+  }
+  const live = d.assignments.filter((a) => T2(a.starts_at) <= now && T2(a.ends_at) > now);
+  const issues = live.filter((a) => ['late', 'absent', 'needs_manager'].includes(a.status)).length;
+  const open = d.replacements.filter((r) => r.status === 'open').length;
+  const soon = gaps.filter((g) => g.start - now < 12 * 3600e3).length;
+  if (issues || open || soon) {
+    return { level: 1, label: 'مرتفع', why: [issues && `${issues} شيفت فيه مشكلة`, open && `${open} بيدوّر على بديل`, soon && `${soon} وردية مكشوفة خلال 12 ساعة`].filter(Boolean).join(' · ') };
+  }
+  return { level: 0, label: 'طبيعي', why: 'كل المواقع متغطية' };
+}
+
+// حالة موبايل التمام
+export function deviceState(ctx) {
+  const d = ctx.data.device || {};
+  if (!d.last_heartbeat) return { cls: '', label: 'لسه ماتوصلش', ok: false };
+  const mins = Math.round((ctx.now() - new Date(d.last_heartbeat).getTime()) / 60000);
+  const limit = ctx.data.settings.device_alert_minutes || 10;
+  if (mins > limit) return { cls: 'bad', label: `فاصل من ${mins} د`, ok: false, mins };
+  return { cls: 'ok', label: `شغال${d.battery != null ? ` · بطارية ${d.battery}٪` : ''}`, ok: true, mins };
+}
+
+export const DAY_SHORT = ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'];
+export function daysBadge(r) {
+  if (r.cycle_on != null) return `<span class="tag gold" title="دورة شغل وراحة">${r.cycle_on} شغل / ${r.cycle_off} راحة</span>`;
+  return `<span class="days">${DAY_SHORT.map((x, i) => `<i class="${r.weekdays.includes(i) ? 'on' : ''}">${x}</i>`).join('')}</span>`;
+}

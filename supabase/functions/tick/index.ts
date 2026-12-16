@@ -16,7 +16,7 @@ Deno.serve(async (req) => {
   if (ev.error) report.evaluate = ev.error.message;
 
   // 2) التكليف اليومي للبدلاء (بعد الساعة المحددة، ومرة واحدة في اليوم)
-  const { data: settings } = await db.from('settings').select('daily_notice_hour').eq('id', 1).single();
+  const { data: settings } = await db.from('settings').select('daily_notice_hour, shadow_mode').eq('id', 1).single();
   const cairoHour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Africa/Cairo' }).format(new Date()));
   if (settings && cairoHour >= settings.daily_notice_hour) {
     const d = await db.rpc('send_daily_assignments');
@@ -31,8 +31,9 @@ Deno.serve(async (req) => {
   const { data: rows, error } = await db.rpc('claim_outbox', { p_limit: 50 });
   if (error) return json({ ok: false, error: error.message }, 500);
   let sent = 0, failed = 0;
-  // وضع المراقبة (SHADOW_MODE=true): النظام بيقرا ويسجّل ويقرر، بس مابيبعتش أي رسالة للأفراد.
-  const shadow = Deno.env.get('SHADOW_MODE') === 'true';
+  // وضع المراقبة: النظام بيقرا ويسجّل ويقرر، بس مابيبعتش أي رسالة للأفراد.
+  // بيتشغّل ويتقفل من اللوحة (الإعدادات)، أو SHADOW_MODE=true يجبره يفضل شغال.
+  const shadow = Deno.env.get('SHADOW_MODE') === 'true' || settings?.shadow_mode !== false;
   for (const row of rows ?? []) {
     if (shadow) { await db.rpc('mark_outbox', { p_id: row.id, p_ok: true, p_error: 'shadow' }); continue; }
     try {

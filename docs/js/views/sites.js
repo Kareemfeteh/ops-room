@@ -1,9 +1,9 @@
 // المواقع وشروطها: تصريح، مؤهل، تجنيد، سن، فيش
-import { esc, localPhone } from '../ui.js?v=2';
-import { icon } from '../icons.js?v=2';
-import { EDUCATION, eduLabel } from '../domain/eligibility.js?v=2';
-import { qualifiedFor, csv } from './shared.js?v=2';
-import { normalizePhone } from './guards.js?v=2';
+import { esc, localPhone } from '../ui.js?v=3';
+import { icon } from '../icons.js?v=3';
+import { EDUCATION, eduLabel } from '../domain/eligibility.js?v=3';
+import { qualifiedFor, csv, PATTERNS, slotTimes } from './shared.js?v=3';
+import { normalizePhone } from './guards.js?v=3';
 
 export const title = 'المواقع';
 
@@ -28,7 +28,8 @@ export function render(ctx, arg) {
         <div style="padding:10px 14px">
           <div class="muted small">${esc(s.client || '')}${s.address ? ' · ' + esc(s.address) : ''}</div>
           <div style="margin-top:6px">
-            ${s.supervised ? '<span class="tag">فيه مشرف</span>' : '<span class="tag warn">من غير مشرف</span>'}
+            <span class="tag gold">${icon('timeline')} ${PATTERNS[s.pattern]?.label || '—'}${(s.posts || 1) > 1 ? ` × ${s.posts}` : ''}</span>
+          ${s.supervised ? '<span class="tag">فيه مشرف</span>' : '<span class="tag warn">من غير مشرف</span>'}
             ${s.sensitive ? '<span class="tag gold">حساس</span>' : ''}${s.notify_client_on_change ? '<span class="tag">يتبلّغ بالبديل</span>' : ''}${s.landline ? '<span class="tag">تليفون أرضي</span>' : ''}
             ${reqTags(s).map((r) => `<span class="tag gold">${esc(r)}</span>`).join('')}
           </div>
@@ -36,6 +37,11 @@ export function render(ctx, arg) {
         </div>
       </div>`;
     }).join('')}</div>`;
+}
+
+function preview(p) {
+  const sl = slotTimes(p);
+  return sl.length ? sl.map((x, i) => `<span class="tag gold">وردية ${i + 1}: <span class="mono">${x.start}–${x.end}</span></span>`).join('') : '<span class="muted">مواعيد خاصة</span>';
 }
 
 function editor(ctx, s) {
@@ -58,6 +64,17 @@ function editor(ctx, s) {
         <label class="chk"><input type="checkbox" name="notify_client_on_change" ${yes(s?.notify_client_on_change)}> العميل لازم يتبلّغ بأي بديل</label>
         <label class="chk"><input type="checkbox" name="active" ${!s || s.active ? 'checked' : ''}> شغال</label>
       </div></fieldset>
+
+      <fieldset><legend>نظام الورديات</legend>
+      <div class="form-grid">
+        <label class="f">الموقع شغال إزاي؟<select name="pattern" data-change="pattern">
+          ${Object.entries(PATTERNS).map(([k, p]) => `<option value="${k}" ${(s?.pattern || '12') === k ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
+        <label class="f">أول وردية بتبدأ<input type="time" name="shift_start" value="${esc(s?.shift_start || '08:00')}" data-change="pattern"></label>
+        <label class="f">كام فرد في الوردية<input type="number" name="posts" min="1" max="20" value="${esc(s?.posts || 1)}"></label>
+      </div>
+      <div id="slotsPreview" class="row" style="margin-top:10px">${preview(ctx.state.patDraft || { pattern: s?.pattern || '12', shift_start: s?.shift_start || '08:00' })}</div>
+      <p class="muted small">النظام بيستخدم ده عشان يعرف لو فيه وردية مكشوفة (مفيش حد متسجّل فيها)، وفي محرّر الفريق. «مواعيد خاصة» = مفيش ورديات متوقعة، بتحدد المواعيد بإيدك.</p>
+      </fieldset>
 
       <fieldset><legend>شروط الفرد اللي يقف في الموقع</legend>
       <div class="f" style="margin-bottom:10px"><b>الموقع ده محتاج تصريح مسبق للفرد؟</b>
@@ -91,14 +108,25 @@ export function siteFromForm(fd) {
     active: fd.get('active') === 'on', min_education: fd.get('min_education') || null,
     military_required: fd.get('military_required') === 'on', record_required: fd.get('record_required') === 'on',
     min_age: num('min_age'), max_age: num('max_age'),
+    pattern: fd.get('pattern') || '12', shift_start: fd.get('shift_start') || '08:00', posts: Math.max(1, Number(fd.get('posts') || 1)),
   };
 }
+
+export const changes = {
+  pattern: (ctx, el) => {
+    const f = el.form;
+    ctx.state.patDraft = { pattern: f.pattern.value, shift_start: f.shift_start.value };
+    document.getElementById('slotsPreview').innerHTML = preview(ctx.state.patDraft);
+    return false;
+  },
+};
 
 export const forms = {
   save: async (ctx, fd) => {
     const s = siteFromForm(fd);
     if (s.min_age && s.max_age && s.min_age > s.max_age) throw new Error('أقل سن أكبر من أكبر سن');
     if (fd.get('id')) s.id = fd.get('id');
+    ctx.state.patDraft = null;
     await ctx.api.saveSite(s);
     ctx.go('#/sites');
     return 'اتحفظ';
