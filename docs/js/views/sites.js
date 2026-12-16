@@ -1,9 +1,9 @@
 // المواقع وشروطها: تصريح، مؤهل، تجنيد، سن، فيش
-import { esc, localPhone } from '../ui.js?v=3';
-import { icon } from '../icons.js?v=3';
-import { EDUCATION, eduLabel } from '../domain/eligibility.js?v=3';
-import { qualifiedFor, csv, PATTERNS, slotTimes } from './shared.js?v=3';
-import { normalizePhone } from './guards.js?v=3';
+import { esc, localPhone, t12 } from '../ui.js?v=4';
+import { icon } from '../icons.js?v=4';
+import { EDUCATION, eduLabel } from '../domain/eligibility.js?v=4';
+import { qualifiedFor, csv, PATTERNS, slotTimes } from './shared.js?v=4';
+import { normalizePhone } from './guards.js?v=4';
 
 export const title = 'المواقع';
 
@@ -33,6 +33,8 @@ export function render(ctx, arg) {
             ${s.sensitive ? '<span class="tag gold">حساس</span>' : ''}${s.notify_client_on_change ? '<span class="tag">يتبلّغ بالبديل</span>' : ''}${s.landline ? '<span class="tag">تليفون أرضي</span>' : ''}
             ${reqTags(s).map((r) => `<span class="tag gold">${esc(r)}</span>`).join('')}
           </div>
+          <label class="f" style="margin-top:8px">الموقع شغال كام ساعة؟
+            <select data-change="quickPattern" data-id="${s.id}">${Object.entries(PATTERNS).map(([k, p]) => `<option value="${k}" ${(s.pattern || '12') === k ? 'selected' : ''}>${p.label}${s.pattern === k && k !== 'custom' ? ` — من ${t12(s.shift_start || '08:00')}` : ''}</option>`).join('')}</select></label>
           <div class="small" style="margin-top:8px">مستوفيين الشروط: <b>${q.length}</b> ${q.length < 2 ? '<span class="pill st-bad">الموقع في خطر لو حد غاب</span>' : ''}</div>
         </div>
       </div>`;
@@ -41,7 +43,7 @@ export function render(ctx, arg) {
 
 function preview(p) {
   const sl = slotTimes(p);
-  return sl.length ? sl.map((x, i) => `<span class="tag gold">وردية ${i + 1}: <span class="mono">${x.start}–${x.end}</span></span>`).join('') : '<span class="muted">مواعيد خاصة</span>';
+  return sl.length ? sl.map((x, i) => `<span class="tag gold">وردية ${i + 1}: من ${t12(x.start)} لـ ${t12(x.end)}</span>`).join('') : '<span class="muted">مواعيد خاصة</span>';
 }
 
 function editor(ctx, s) {
@@ -51,6 +53,17 @@ function editor(ctx, s) {
     <form data-form="save" class="card" style="margin-top:8px">
       <input type="hidden" name="id" value="${esc(s?.id || '')}">
       <h3>${s ? esc(s.name) : 'موقع جديد'}</h3>
+      <fieldset><legend>الموقع شغال كام ساعة؟ (نظام الورديات)</legend>
+      <div class="form-grid">
+        <label class="f">الموقع شغال إزاي؟<select name="pattern" data-change="pattern">
+          ${Object.entries(PATTERNS).map(([k, p]) => `<option value="${k}" ${(s?.pattern || '12') === k ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
+        <label class="f">أول وردية بتبدأ<input type="time" name="shift_start" value="${esc(s?.shift_start || '08:00')}" data-change="pattern"></label>
+        <label class="f">كام فرد في الوردية<input type="number" name="posts" min="1" max="20" value="${esc(s?.posts || 1)}"></label>
+      </div>
+      <div id="slotsPreview" class="row" style="margin-top:10px">${preview(ctx.state.patDraft || { pattern: s?.pattern || '12', shift_start: s?.shift_start || '08:00' })}</div>
+      <p class="muted small">النظام بيستخدم ده عشان يعرف لو فيه وردية مكشوفة (مفيش حد متسجّل فيها)، وفي محرّر الفريق. «مواعيد خاصة» = مفيش ورديات متوقعة، بتحدد المواعيد بإيدك.</p>
+      </fieldset>
+
       <fieldset><legend>بيانات الموقع</legend><div class="form-grid">
         <label class="f">الاسم<input type="text" name="name" required value="${esc(s?.name || '')}"></label>
         <label class="f">العميل<input type="text" name="client" value="${esc(s?.client || '')}"></label>
@@ -64,17 +77,6 @@ function editor(ctx, s) {
         <label class="chk"><input type="checkbox" name="notify_client_on_change" ${yes(s?.notify_client_on_change)}> العميل لازم يتبلّغ بأي بديل</label>
         <label class="chk"><input type="checkbox" name="active" ${!s || s.active ? 'checked' : ''}> شغال</label>
       </div></fieldset>
-
-      <fieldset><legend>نظام الورديات</legend>
-      <div class="form-grid">
-        <label class="f">الموقع شغال إزاي؟<select name="pattern" data-change="pattern">
-          ${Object.entries(PATTERNS).map(([k, p]) => `<option value="${k}" ${(s?.pattern || '12') === k ? 'selected' : ''}>${p.label}</option>`).join('')}</select></label>
-        <label class="f">أول وردية بتبدأ<input type="time" name="shift_start" value="${esc(s?.shift_start || '08:00')}" data-change="pattern"></label>
-        <label class="f">كام فرد في الوردية<input type="number" name="posts" min="1" max="20" value="${esc(s?.posts || 1)}"></label>
-      </div>
-      <div id="slotsPreview" class="row" style="margin-top:10px">${preview(ctx.state.patDraft || { pattern: s?.pattern || '12', shift_start: s?.shift_start || '08:00' })}</div>
-      <p class="muted small">النظام بيستخدم ده عشان يعرف لو فيه وردية مكشوفة (مفيش حد متسجّل فيها)، وفي محرّر الفريق. «مواعيد خاصة» = مفيش ورديات متوقعة، بتحدد المواعيد بإيدك.</p>
-      </fieldset>
 
       <fieldset><legend>شروط الفرد اللي يقف في الموقع</legend>
       <div class="f" style="margin-bottom:10px"><b>الموقع ده محتاج تصريح مسبق للفرد؟</b>
@@ -113,6 +115,12 @@ export function siteFromForm(fd) {
 }
 
 export const changes = {
+  quickPattern: async (ctx, el) => {
+    const site = ctx.idx.site.get(el.dataset.id);
+    await ctx.api.saveSite({ ...site, pattern: el.value });
+    await ctx.refresh({ force: true });
+    return `${site.name}: ${PATTERNS[el.value].label}. المواعيد والعدد من «تعديل».`;
+  },
   pattern: (ctx, el) => {
     const f = el.form;
     ctx.state.patDraft = { pattern: f.pattern.value, shift_start: f.shift_start.value };

@@ -1,7 +1,7 @@
 // اللوحة: مستوى كل موقع، الورديات المكشوفة، الخط الزمني، الأحداث اللحظية، والبدلاء الفاضيين للسحب
-import { esc, hm, inMins, pill, channelLabel, dm, REPL_STATUS, badge, STATUS } from '../ui.js?v=3';
-import { icon } from '../icons.js?v=3';
-import { todaysAssignments, paperwork, replacementFor, pendingOfferFor, bench, dayBounds, siteGaps, upcomingGaps, PATTERNS } from './shared.js?v=3';
+import { esc, hm, inMins, pill, channelLabel, dm, REPL_STATUS, badge, STATUS, span } from '../ui.js?v=4';
+import { icon } from '../icons.js?v=4';
+import { todaysAssignments, paperwork, replacementFor, pendingOfferFor, bench, dayBounds, siteGaps, upcomingGaps, PATTERNS } from './shared.js?v=4';
 
 export const title = 'اللوحة';
 
@@ -130,7 +130,7 @@ function siteCard(ctx, { s, shifts, gaps, worst }) {
     <div class="head" data-act="openSite" data-id="${s.id}"><span class="light ${worst === 'none' ? '' : worst}"></span>
       <h3>${esc(s.name)}</h3><span class="code">${siteCode(ctx, s)}</span></div>
     <div class="tags"><span class="tag" title="${PATTERNS[s.pattern]?.label || ''}">${icon('timeline')} ${PAT_SHORT[s.pattern] || '—'}${(s.posts || 1) > 1 ? ` × ${s.posts} أفراد` : ''}</span>${tags}</div>
-    ${calm ? `<div class="calm-line" data-act="expandSite" data-id="${s.id}">${icon('check')} كله تمام · ${on} حاضر${next ? ` · الجاي ${esc(ctx.idx.guard.get(next.guard_id)?.name)} <span class="mono">${hm(next.starts_at)}</span>` : ''}</div>` : ''}
+    ${calm ? `<div class="calm-line" data-act="expandSite" data-id="${s.id}">${icon('check')} كله تمام · ${on} حاضر${next ? ` · الجاي ${esc(ctx.idx.guard.get(next.guard_id)?.name)} الساعة ${hm(next.starts_at)}` : ''}</div>` : ''}
     ${items || (calm ? '' : '<div class="muted" style="padding:8px 14px">مفيش شيفتات انهارده</div>')}
   </div>`;
 }
@@ -139,7 +139,7 @@ function gapRow(ctx, g) {
   const ds = `data-site="${g.site.id}" data-start="${new Date(g.start).toISOString()}" data-end="${new Date(g.end).toISOString()}"`;
   return `<div class="gap" data-drop-gap="1" ${ds}>
     <span class="light bad" style="animation:none"></span>
-    <div><b>وردية مكشوفة</b> <span class="ltr muted">${hm(g.start)}–${hm(g.end)}</span>${g.missing > 1 ? ` <span class="muted">ناقص ${g.missing}</span>` : ''}</div>
+    <div><b>وردية مكشوفة</b> <span class="muted">${span(g.start, g.end)}</span>${g.missing > 1 ? ` <span class="muted">ناقص ${g.missing}</span>` : ''}</div>
     <button class="btn sm bad" data-act="openGap" ${ds}>${icon('user')} كلّف حد</button>
   </div>`;
 }
@@ -150,7 +150,7 @@ function shiftRow(ctx, a) {
   const now = ctx.now();
   const open = ctx.state.openRow === a.id;
   const sub = [channelLabel(g.channel)];
-  if (a.checked_in_at) sub.push(`تمام <span class="mono">${hm(a.checked_in_at)}</span>${a.checkin_channel === 'landline' ? ' من تليفون الموقع' : ''} · ${a.verified ? 'متأكد' : 'مُبلَّغ'}`);
+  if (a.checked_in_at) sub.push(`تمام ${hm(a.checked_in_at)}${a.checkin_channel === 'landline' ? ' من تليفون الموقع' : ''} · ${a.verified ? 'متأكد' : 'مُبلَّغ'}`);
   else if (a.status === 'scheduled' && T(a.starts_at) > now) sub.push(`يبدأ بعد ${inMins(T(a.starts_at) - now)}`);
   if (a.note) sub.push(esc(a.note));
   if (r) {
@@ -174,7 +174,7 @@ function shiftRow(ctx, a) {
   <div class="srow ${open ? 'open' : ''}" data-act="toggleRow" data-id="${a.id}" ${droppable ? `data-drop-assignment="${a.id}"` : ''}>
     <span class="light ${tone(a.status) === 'none' ? '' : tone(a.status)}" style="${a.status === 'checked_in' ? 'animation:none' : ''}"></span>
     <span class="who">${esc(g.name)}${g.role === 'supervisor' ? ' <span class="tag">مشرف</span>' : ''}${a.replaces_assignment_id ? ' <span class="tag gold">بديل</span>' : ''}</span>
-    <span class="tm">${hm(a.starts_at)}–${hm(a.ends_at)}</span>
+    <span class="tm">${span(a.starts_at, a.ends_at)}</span>
     ${pill(a.status)}
     <span class="chev">${icon('chev')}</span>
     <div class="sub">${sub.join(' · ')}</div>
@@ -188,7 +188,7 @@ function timeline(ctx) {
   const [day] = dayBounds(now);
   const from = day, to = day + 86400e3, span24 = to - from;
   const pct = (t) => ((Math.min(Math.max(t, from), to) - from) / span24) * 100;
-  const hours = Array.from({ length: 13 }, (_, i) => `<span style="inset-inline-start:${(i * 2 / 24) * 100}%">${String(i * 2).padStart(2, '0')}</span>`).join('');
+  const hours = Array.from({ length: 13 }, (_, i) => `<span style="inset-inline-start:${(i * 2 / 24) * 100}%">${i === 12 ? '' : `${((i * 2 + 11) % 12) + 1}${i * 2 < 12 ? 'ص' : 'م'}`}</span>`).join('');
   const sites = ctx.data.sites.filter((s) => s.active).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   const rows = sites.map((s) => {
     const as = ctx.data.assignments.filter((a) => a.site_id === s.id && a.status !== 'cancelled' && T(a.ends_at) > from && T(a.starts_at) < to)
@@ -205,7 +205,7 @@ function timeline(ctx) {
       const g = ctx.idx.guard.get(a.guard_id);
       const st = STATUS[a.status] || { cls: 'st-muted', label: a.status };
       return `<div class="blk ${st.cls} ${two ? `lane${Math.min(lane, 1)} two` : ''}" style="inset-inline-start:${pct(T(a.starts_at))}%;width:${pct(T(a.ends_at)) - pct(T(a.starts_at))}%"
-        data-act="openGuard" data-id="${a.guard_id}" title="${esc(g?.name)} ${hm(a.starts_at)}–${hm(a.ends_at)} · ${st.label}">${esc(g?.name || '')}</div>`;
+        data-act="openGuard" data-id="${a.guard_id}" title="${esc(g?.name)} ${hm(a.starts_at)} – ${hm(a.ends_at)} · ${st.label}">${esc(g?.name || '')}</div>`;
     }).join('');
     const gaps = [day - 86400e3, day].flatMap((dd) => siteGaps(ctx, s, dd)).filter((g) => g.end > from && g.start < to);
     const holes = gaps.map((g) => `<div class="blk hole" style="inset-inline-start:${pct(g.start)}%;width:${pct(g.end) - pct(g.start)}%"
@@ -214,7 +214,7 @@ function timeline(ctx) {
       <div class="track" style="position:relative">${blocks}${holes}<div class="now" style="inset-inline-start:${pct(now)}%"></div></div></div>`;
   }).join('');
   return `<div class="card tac tl"><div class="hours">${hours}</div>${rows}
-    <p class="muted small" style="margin:6px 0 0">انهارده من 00:00 لـ 24:00. الخط الدهبي = دلوقتي. المخطط بالأحمر = وردية مكشوفة حسب نظام الموقع.</p></div>`;
+    <p class="muted small" style="margin:6px 0 0">انهارده من 12 بالليل لـ 12 بالليل. الخط الدهبي = دلوقتي. المخطط بالأحمر = وردية مكشوفة حسب نظام الموقع.</p></div>`;
 }
 
 // ===== الأحداث اللحظية =====

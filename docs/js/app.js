@@ -1,29 +1,29 @@
 // الهيكل: يختار الوضع (تجربة / حقيقي)، يرسم الشاشة، شريط الحالة، اللوحة الجانبية، البحث، الصوت، التراجع، والسجل.
-import { CONFIG } from './config.js?v=3';
-import { esc, hm, dm, inMins } from './ui.js?v=3';
-import { icon } from './icons.js?v=3';
-import { describe } from './audit.js?v=3';
-import * as board from './views/board.js?v=3';
-import * as inbox from './views/inbox.js?v=3';
-import * as requests from './views/requests.js?v=3';
-import * as replacements from './views/replacements.js?v=3';
-import * as schedule from './views/schedule.js?v=3';
-import * as guards from './views/guards.js?v=3';
-import * as sites from './views/sites.js?v=3';
-import * as data from './views/data.js?v=3';
-import * as messages from './views/messages.js?v=3';
-import * as log from './views/log.js?v=3';
-import * as evaluation from './views/eval.js?v=3';
-import * as settings from './views/settings.js?v=3';
-import * as drawer from './views/drawer.js?v=3';
-import { alertLevel, deviceState } from './views/shared.js?v=3';
-import { NAV } from './nav.js?v=3';
+import { CONFIG } from './config.js?v=4';
+import { esc, hm, dm, inMins } from './ui.js?v=4';
+import { icon } from './icons.js?v=4';
+import { describe } from './audit.js?v=4';
+import * as board from './views/board.js?v=4';
+import * as inbox from './views/inbox.js?v=4';
+import * as requests from './views/requests.js?v=4';
+import * as replacements from './views/replacements.js?v=4';
+import * as schedule from './views/schedule.js?v=4';
+import * as guards from './views/guards.js?v=4';
+import * as sites from './views/sites.js?v=4';
+import * as data from './views/data.js?v=4';
+import * as messages from './views/messages.js?v=4';
+import * as log from './views/log.js?v=4';
+import * as evaluation from './views/eval.js?v=4';
+import * as settings from './views/settings.js?v=4';
+import * as drawer from './views/drawer.js?v=4';
+import { alertLevel, deviceState } from './views/shared.js?v=4';
+import { NAV } from './nav.js?v=4';
 
 const VIEWS = { board, inbox, requests, replacements, schedule, guards, sites, data, messages, log, eval: evaluation, settings };
 const MOBILE = [['board', 'اللوحة', 'radar'], ['inbox', 'تدخّل', 'alert'], ['replacements', 'البدلاء', 'swap'], ['schedule', 'الجدول', 'calendar']];
 
 const live = Boolean(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
-const { api: rawApi } = live ? await import('./api/supabase.js?v=3') : await import('./api/mock.js?v=3');
+const { api: rawApi } = live ? await import('./api/supabase.js?v=4') : await import('./api/mock.js?v=4');
 
 const root = document.getElementById('app');
 const store = {
@@ -169,7 +169,7 @@ function statusBar() {
   return `<div class="statusbar">
     <span class="alert-level l${lvl.level}" title="${esc(lvl.why)}"><span class="k">مستوى التأهب</span><span class="v">${lvl.label}</span></span>
     <span class="sb click" data-act="deviceInfo" title="موبايل التمام (الرنّات والـ SMS)"><span class="light ${dev.cls}" style="animation:none"></span>${icon('device')}<span class="lbl2">موبايل التمام:</span> <b>${dev.label}</b></span>
-    <span class="sb" title="آخر رسالة واتساب وصلت">${icon('wa')}<span class="lbl2">آخر واتساب:</span> <b class="mono">${lastWa ? hm(lastWa.created_at) : '—'}</b></span>
+    <span class="sb" title="آخر رسالة واتساب وصلت">${icon('wa')}<span class="lbl2">آخر واتساب:</span> <b>${lastWa ? hm(lastWa.created_at) : '—'}</b></span>
     ${s.shadow_mode ? `<a class="sb shadow-badge" href="#/eval" title="النظام بيقرر ومابيبعتش رسايل">${icon('eye')} وضع المراقبة</a>` : ''}
     ${s.surprise_enabled ? `<span class="sb" title="تمام مفاجئ مستني رد">${icon('pin')}<span class="lbl2">تمام مفاجئ:</span> <b>${d.surprises.filter((x) => x.status === 'pending').length || '—'}</b></span>` : ''}
   </div>`;
@@ -198,7 +198,7 @@ function render() {
       <div class="logo"><div class="badge">${icon('shield')}</div>
         <div><div class="brand">${esc(CONFIG.companyName)}</div><div class="brand-sub">${esc(ctx.data.settings.region_name || 'التجمع الخامس')}</div></div></div>
       <nav class="nav">${nav}</nav>
-      <div class="foot">${esc(ctx.user?.name || '')}<br>${live ? 'متصل بالسيرفر' : 'وضع تجربة: بيانات وهمية'}<br><span class="mono">إصدار 3</span></div>
+      <div class="foot">${esc(ctx.user?.name || '')}<br>${live ? 'متصل بالسيرفر' : 'وضع تجربة: بيانات وهمية'}<br><span class="mono">إصدار 4</span></div>
     </aside>
     <main class="main">
       <div class="topbar">

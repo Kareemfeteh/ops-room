@@ -1,7 +1,7 @@
 // وضع التجربة: نفس قواعد الداتابيز (002_functions.sql) بس شغالة في المتصفح ببيانات وهمية.
 // بيتحفظ في localStorage، وفيه ساعة وهمية تقدّمها عشان تشوف الغياب والبدلاء.
-import { parseMessage } from '../domain/parser.js?v=3';
-import { siteReasons, reliability } from '../domain/eligibility.js?v=3';
+import { parseMessage } from '../domain/parser.js?v=4';
+import { siteReasons, reliability } from '../domain/eligibility.js?v=4';
 
 const KEY = 'ops-demo-v6';
 const listeners = new Set();
@@ -11,7 +11,7 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random
 const T = (x) => (x == null ? null : typeof x === 'number' ? x : Date.parse(x));
 const ISO = (ms) => new Date(ms).toISOString();
 const MIN = 60000, HOUR = 60 * MIN;
-const hm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const hm = (ms) => { const d = new Date(ms), h = d.getHours(); return `${((h + 11) % 12) + 1}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`; };   // 12 ساعة
 const dayStr = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const shiftKind = (ms) => { const h = new Date(ms).getHours(); return h >= 6 && h <= 17 ? 'day' : 'night'; };
 const slotKind = (start, end) => (end - start >= 20 * HOUR ? 'full' : shiftKind(start));

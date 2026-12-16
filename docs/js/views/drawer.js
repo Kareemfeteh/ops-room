@@ -1,9 +1,9 @@
 // اللوحة الجانبية: تفاصيل موقع، ملف فرد، أو اختيار بديل لشيفت
-import { esc, hm, dm, span, pill, tel, localPhone, channelLabel, badge, REPL_STATUS } from '../ui.js?v=3';
-import { icon } from '../icons.js?v=3';
-import { eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=3';
-import { todaysAssignments, siteCheck, qualifiedFor, replacementFor, pendingOfferFor, PATTERNS, slotTimes, daysBadge, deviceState } from './shared.js?v=3';
-import { NAV } from '../nav.js?v=3';
+import { esc, hm, dm, span, pill, tel, localPhone, channelLabel, badge, REPL_STATUS , tspan } from '../ui.js?v=4';
+import { icon } from '../icons.js?v=4';
+import { eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=4';
+import { todaysAssignments, siteCheck, qualifiedFor, replacementFor, pendingOfferFor, PATTERNS, slotTimes, daysBadge, deviceState } from './shared.js?v=4';
+import { NAV } from '../nav.js?v=4';
 
 const T = (x) => new Date(x).getTime();
 
@@ -49,7 +49,7 @@ function team(ctx, s) {
   const rows = ctx.data.rota.filter((r) => r.site_id === s.id && r.active).sort((a, b) => (a.position || 0) - (b.position || 0));
   if (!rows.length) return '<div class="muted">مفيش فريق ثابت. ضيفه من «الجدول والفرق».</div>';
   return rows.map((r, i) => `<div class="member"><span class="pos">${i + 1}</span><span class="nm" data-act="openGuard" data-id="${r.guard_id}" style="cursor:pointer">${esc(ctx.idx.guard.get(r.guard_id)?.name || '؟')}</span>
-    <span class="ltr muted small">${esc(r.start)}–${esc(r.end)}</span>${daysBadge(r)}</div>`).join('');
+    <span class="muted small">${tspan(r.start, r.end)}</span>${daysBadge(r)}</div>`).join('');
 }
 
 function shiftLine(ctx, a) {
@@ -88,7 +88,7 @@ function guardView(ctx, g, close) {
       <dt>الفيش والتشبيه</dt><dd><span class="pill ${rec.ok ? 'st-ok' : 'st-bad'}">${rec.label}</span>${rec.expires ? ` <span class="muted">${rec.ok ? 'لحد' : 'من'} ${dm(rec.expires)}</span>` : ''}</dd>
       <dt>الالتزام (30 يوم)</dt><dd>${rel.shifts} شيفت · غياب ${rel.absences} · تأخير ${rel.lates} · <b style="color:${pct >= 90 ? 'var(--ok)' : pct >= 75 ? 'var(--warn)' : 'var(--bad)'}">${pct}%</b></dd>
       <dt>ينفع يروح</dt><dd>${sitesOk.length ? esc(sitesOk.map((s) => s.name).join('، ')) : '<span class="muted">ولا موقع لحد دلوقتي</span>'}</dd>
-      <dt>فريق ثابت في</dt><dd>${ctx.data.rota.filter((r) => r.guard_id === g.id && r.active).map((r) => `${esc(ctx.idx.site.get(r.site_id)?.name)} <span class="ltr muted">${esc(r.start)}–${esc(r.end)}</span> ${daysBadge(r)}`).join('<br>') || '<span class="muted">مش في فريق ثابت</span>'}</dd>
+      <dt>فريق ثابت في</dt><dd>${ctx.data.rota.filter((r) => r.guard_id === g.id && r.active).map((r) => `${esc(ctx.idx.site.get(r.site_id)?.name)} <span class="muted">${tspan(r.start, r.end)}</span> ${daysBadge(r)}`).join('<br>') || '<span class="muted">مش في فريق ثابت</span>'}</dd>
     </dl>
     <div class="section-title">شيفتاته الجاية</div>
     ${upcoming.length ? upcoming.map((a) => `<div class="muted">${dm(a.starts_at)} ${span(a.starts_at, a.ends_at)} · ${esc(ctx.idx.site.get(a.site_id)?.name)} ${pill(a.status)}</div>`).join('') : '<div class="muted">مفيش</div>'}
@@ -170,7 +170,7 @@ function gapView(ctx, d, close) {
   const s = ctx.idx.site.get(d.site);
   const data = `data-site="${d.site}" data-start="${d.start}" data-end="${d.end}"`;
   const head = `<div class="spread"><h2>وردية مكشوفة</h2>${close}</div>
-    <div><b>${esc(s?.name)}</b> <span class="muted">${dm(d.start)} <span class="ltr">${hm(d.start)}–${hm(d.end)}</span></span></div>
+    <div><b>${esc(s?.name)}</b> <span class="muted">${dm(d.start)} ${span(d.start, d.end)}</span></div>
     <p class="muted">مفيش حد متسجّل في الوردية دي. اختار حد يتكلّف بيها، وهتوصله رسالة بالمكان والميعاد.</p>`;
   if (d.loading || !d.result) return head + '<div class="skel" style="height:120px"></div>';
   return head + candLines(ctx, d.result.eligible, d.result.rejected, 'gapAssign', data);

@@ -1,7 +1,7 @@
 // الجدول والفرق: فريق كل موقع بالترتيب على ورديات الموقع (24 / 12 / 8 ساعات)، أيام ثابتة أو دورة شغل وراحة، وعرض يوم بيوم
-import { esc, span, pill, opts, isoDate, hm } from '../ui.js?v=3';
-import { icon } from '../icons.js?v=3';
-import { siteCheck, PATTERNS, slotTimes, daysBadge, siteGaps } from './shared.js?v=3';
+import { esc, span, pill, opts, isoDate, hm, t12, tspan } from '../ui.js?v=4';
+import { icon } from '../icons.js?v=4';
+import { siteCheck, PATTERNS, slotTimes, daysBadge, siteGaps } from './shared.js?v=4';
 
 export const title = 'الجدول والفرق';
 const T = (x) => new Date(x).getTime();
@@ -48,7 +48,7 @@ function teams(ctx) {
 function slotCol(ctx, s, g) {
   const full = (s.posts || 1);
   return `<div class="slot">
-    <div class="sh"><span>${g.i != null ? `وردية ${g.i + 1}` : 'مواعيد خاصة'}</span><b>${esc(g.start)}–${esc(g.end)}</b></div>
+    <div class="sh"><span>${g.i != null ? `وردية ${g.i + 1}` : 'مواعيد خاصة'}</span><b>${tspan(g.start, g.end)}</b></div>
     ${g.rows.map((r, k) => {
       const gd = ctx.idx.guard.get(r.guard_id);
       const why = gd ? siteCheck(ctx, gd, s) : ['مش موجود'];
@@ -82,7 +82,7 @@ function addForm(ctx, s, slots, rows) {
       <div class="form-grid">
         <label class="f">الفرد<select name="guard_id" required>${opts(guards, edit?.guard_id, 'name', 'id', '— اختار —')}</select></label>
         <label class="f">الوردية<select name="slot" data-change="rslot">
-          ${slots.map((x, i) => `<option value="${i}" ${i === slotIdx ? 'selected' : ''}>وردية ${i + 1}: ${x.start}–${x.end}</option>`).join('')}
+          ${slots.map((x, i) => `<option value="${i}" ${i === slotIdx ? 'selected' : ''}>وردية ${i + 1}: من ${t12(x.start)} لـ ${t12(x.end)}</option>`).join('')}
           <option value="custom" ${slotIdx < 0 || !slots.length ? 'selected' : ''}>مواعيد تانية</option></select></label>
         <label class="f rc" ${slotIdx < 0 || !slots.length ? '' : 'hidden'}>من<input type="time" name="start" value="${esc(edit?.start || '08:00')}"></label>
         <label class="f rc" ${slotIdx < 0 || !slots.length ? '' : 'hidden'}>لـ<input type="time" name="end" value="${esc(edit?.end || '16:00')}"></label>
@@ -138,7 +138,7 @@ function day(ctx) {
             <div class="row">${pill(a.status)}${a.status === 'scheduled' ? `<button class="btn sm bad" data-act="cancel" data-id="${a.id}">إلغاء</button>` : ''}</div></div></div>`;
         }).join('')}
         ${gaps.map((g) => `<div class="gap" data-drop-gap="1" data-site="${s.id}" data-start="${new Date(g.start).toISOString()}" data-end="${new Date(g.end).toISOString()}">
-          <span class="light bad" style="animation:none"></span><div><b>وردية مكشوفة</b> <span class="ltr muted">${hm(g.start)}–${hm(g.end)}</span></div>
+          <span class="light bad" style="animation:none"></span><div><b>وردية مكشوفة</b> <span class="muted">${span(g.start, g.end)}</span></div>
           <button class="btn sm bad" data-act="openGap" data-site="${s.id}" data-start="${new Date(g.start).toISOString()}" data-end="${new Date(g.end).toISOString()}">كلّف حد</button></div>`).join('')}
       </div>`;
     }).join('') || '<div class="empty">مفيش شيفتات في اليوم ده.</div>'}`;

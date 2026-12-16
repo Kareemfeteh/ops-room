@@ -54,8 +54,14 @@ export const badge = (map, key) => {
 };
 
 const pad = (n) => String(n).padStart(2, '0');
-export const hm = (t) => { if (!t) return ''; const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-export const span = (a, b) => `<span class="ltr">${hm(a)}–${hm(b)}</span>`;
+// الوقت بنظام 12 ساعة (ص / م)
+export const h12 = (h, m = 0) => `${((h + 11) % 12) + 1}:${pad(m)} ${h < 12 ? 'ص' : 'م'}`;
+export const hm = (t) => { if (!t) return ''; const d = new Date(t); return h12(d.getHours(), d.getMinutes()); };
+// "HH:MM" (زي ما متخزنة في الجدول) → 12 ساعة
+export const t12 = (s) => { if (!s) return ''; const [h, m] = String(s).split(':').map(Number); return h12(h % 24, m || 0); };
+// كل وقت معزول لوحده عشان الاتجاه (يمين لشمال) مايلخبطش «ص» و«م»
+export const span = (a, b) => `<span class="tr"><bdi>${hm(a)}</bdi> ← <bdi>${hm(b)}</bdi></span>`;
+export const tspan = (a, b) => `<span class="tr"><bdi>${t12(a)}</bdi> ← <bdi>${t12(b)}</bdi></span>`;
 export function inMins(ms) { const m = Math.round(ms / 60000); if (m < 60) return `${m} د`; const h = Math.floor(m / 60), r = m % 60; return r ? `${h} س ${r} د` : `${h} س`; }
 export const dm = (t) => { if (!t) return ''; const d = new Date(t); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`; };
 export const isoDate = (t) => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };

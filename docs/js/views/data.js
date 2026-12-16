@@ -1,8 +1,8 @@
 // إكسيل وتقارير: استيراد الأفراد والمواقع والجدول من ملف إكسيل، وتقرير الشهر
-import { esc, isoDate } from '../ui.js?v=3';
-import { icon } from '../icons.js?v=3';
-import { EDUCATION, MILITARY, eduLabel, milLabel } from '../domain/eligibility.js?v=3';
-import { normalizePhone } from './guards.js?v=3';
+import { esc, isoDate, h12 } from '../ui.js?v=4';
+import { icon } from '../icons.js?v=4';
+import { EDUCATION, MILITARY, eduLabel, milLabel } from '../domain/eligibility.js?v=4';
+import { normalizePhone } from './guards.js?v=4';
 
 export const title = 'إكسيل وتقارير';
 
@@ -151,7 +151,7 @@ async function monthlyReport(ctx, month) {
     .filter((r) => r['شيفتات'] || r['أيام إجازة'] || r['سلف متوافق عليها (ج)'] || r['خصومات ومكافآت يدوية (ج)']);
   const adjRows = adjustments.map((x) => ({ 'اليوم': x.day, 'الفرد': ctx.idx.guard.get(x.guard_id)?.name || '', 'المبلغ': Number(x.amount), 'السبب': x.reason || '' }));
   const STATUS_AR = { scheduled: 'مجدول', checked_in: 'حاضر', late: 'متأخر', absent: 'غائب', needs_manager: 'محتاج مدير', replaced: 'اتبدّل', cancelled: 'ملغي' };
-  const hm = (t) => (t ? new Date(t).toTimeString().slice(0, 5) : '');
+  const hm = (t) => (t ? h12(new Date(t).getHours(), new Date(t).getMinutes()) : '');
   const shifts = assignments.map((a) => ({
     'اليوم': isoDate(a.starts_at), 'الموقع': ctx.idx.site.get(a.site_id)?.name || '', 'الفرد': ctx.idx.guard.get(a.guard_id)?.name || '',
     'من': hm(a.starts_at), 'لـ': hm(a.ends_at), 'الحالة': STATUS_AR[a.status] || a.status, 'وقت التمام': hm(a.checked_in_at),

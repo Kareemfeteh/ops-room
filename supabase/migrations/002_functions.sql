@@ -3,8 +3,12 @@
 
 -- ============ أدوات مساعدة ============
 
+-- الوقت بنظام 12 ساعة زي ما الناس متعودة (8:00 ص، 4:00 م)
 create or replace function cairo_hm(t timestamptz) returns text
-language sql immutable as $$ select to_char(t at time zone 'Africa/Cairo', 'HH24:MI') $$;
+language sql immutable as $$
+  select to_char(t at time zone 'Africa/Cairo', 'FMHH12:MI')
+         || case when extract(hour from t at time zone 'Africa/Cairo') < 12 then ' ص' else ' م' end
+$$;
 
 create or replace function shift_kind(t timestamptz) returns text
 language sql immutable as $$

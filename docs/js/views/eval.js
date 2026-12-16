@@ -1,7 +1,7 @@
 // تقييم النظام: هل النظام فهم الرسايل صح؟ غطّى الغياب لوحده؟ جاهز نقفل وضع المراقبة؟
-import { esc, hm, dm, INTENT } from '../ui.js?v=3';
-import { icon } from '../icons.js?v=3';
-import { deviceState } from './shared.js?v=3';
+import { esc, hm, dm, INTENT } from '../ui.js?v=4';
+import { icon } from '../icons.js?v=4';
+import { deviceState } from './shared.js?v=4';
 
 export const title = 'تقييم النظام';
 const T = (x) => new Date(x).getTime();
@@ -94,7 +94,7 @@ export function render(ctx) {
     </div>
     ${wrong.length ? `<div class="card"><h3>رسايل اتفهمت غلط</h3><p class="muted small">دي اللي محتاجين نحسّن فهمها. ابعتهالي.</p>
       <table class="t"><tr><th>الوقت</th><th>الرسالة</th><th>النظام فهم</th><th>الصح</th></tr>
-      ${wrong.map((m) => { const r = revMap.get(String(m.id)); return `<tr><td class="mono">${dm(m.created_at)} ${hm(m.created_at)}</td><td>${esc(m.body)}</td>
+      ${wrong.map((m) => { const r = revMap.get(String(m.id)); return `<tr><td style="white-space:nowrap">${dm(m.created_at)} ${hm(m.created_at)}</td><td>${esc(m.body)}</td>
         <td>${esc(INTENT[m.intent] || m.intent)}</td><td><b>${esc(INTENT[r.correct_intent] || r.correct_intent || '—')}</b></td></tr>`; }).join('')}</table></div>` : ''}`;
 }
 

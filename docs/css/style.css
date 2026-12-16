@@ -406,3 +406,18 @@ body { background-color: var(--bg);
 .member .tag, .days { white-space: nowrap; }
 .member .mact { display: inline-flex; gap: 2px; margin-inline-start: auto; }
 .sb.shadow-badge { text-decoration: none; }
+
+/* الوقت 12 ساعة */
+.tr { white-space: nowrap; unicode-bidi: isolate; }
+.srow .tm { direction: rtl; font-family: inherit; font-size: 12.5px; }
+.fi { grid-template-columns: 58px 18px 1fr; }
+.fi .t { direction: rtl; text-align: start; font-family: inherit; white-space: nowrap; }
+.clock { font-family: inherit; }
+.tl .hours span { font-family: inherit; }
+
+/* خانة البحث: الأيقونة ماتغطيش الكلام */
+.search input[type=search] { padding-inline-start: 34px; padding-inline-end: 10px; width: 240px; }
+.search > svg.i { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; z-index: 1; }
+.search input[type=search]::-webkit-search-cancel-button { margin: 0; }
+@media (max-width: 900px) { .search input[type=search] { width: 150px; } }
+.tr { direction: rtl; } .tr bdi { unicode-bidi: isolate; direction: rtl; }
