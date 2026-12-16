@@ -1,0 +1,11 @@
+# الدوال دي بيناديها الواتساب والموبايل والـ cron، مش مستخدم مسجّل دخول.
+# الحماية فيها بـ secrets (WA_VERIFY_TOKEN / GATEWAY_SECRET / CRON_SECRET) بدل الـ JWT.
+
+[functions.whatsapp-webhook]
+verify_jwt = false
+
+[functions.gateway]
+verify_jwt = false
+
+[functions.tick]
+verify_jwt = false
