@@ -1,7 +1,7 @@
 // وضع التجربة: نفس قواعد الداتابيز (002_functions.sql) بس شغالة في المتصفح ببيانات وهمية.
 // بيتحفظ في localStorage، وفيه ساعة وهمية تقدّمها عشان تشوف الغياب والبدلاء.
-import { parseMessage } from '../domain/parser.js';
-import { siteReasons, reliability } from '../domain/eligibility.js';
+import { parseMessage } from '../domain/parser.js?v=2';
+import { siteReasons, reliability } from '../domain/eligibility.js?v=2';
 
 const KEY = 'ops-demo-v4';
 const listeners = new Set();

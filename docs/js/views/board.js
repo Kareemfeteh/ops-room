@@ -1,7 +1,7 @@
 // اللوحة: لمبات حالة لكل موقع، أرقام اليوم، البدلاء الفاضيين للسحب، تنبيهات الورق، وملخص اليوم
-import { esc, hm, span, inMins, pill, channelLabel, dm, REPL_STATUS, badge } from '../ui.js';
-import { icon } from '../icons.js';
-import { todaysAssignments, paperwork, replacementFor, pendingOfferFor, bench } from './shared.js';
+import { esc, hm, span, inMins, pill, channelLabel, dm, REPL_STATUS, badge } from '../ui.js?v=2';
+import { icon } from '../icons.js?v=2';
+import { todaysAssignments, paperwork, replacementFor, pendingOfferFor, bench } from './shared.js?v=2';
 
 export const title = 'اللوحة';
 

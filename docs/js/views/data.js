@@ -1,8 +1,8 @@
 // إكسيل وتقارير: استيراد الأفراد والمواقع والجدول من ملف إكسيل، وتقرير الشهر
-import { esc, isoDate } from '../ui.js';
-import { icon } from '../icons.js';
-import { EDUCATION, MILITARY, eduLabel, milLabel } from '../domain/eligibility.js';
-import { normalizePhone } from './guards.js';
+import { esc, isoDate } from '../ui.js?v=2';
+import { icon } from '../icons.js?v=2';
+import { EDUCATION, MILITARY, eduLabel, milLabel } from '../domain/eligibility.js?v=2';
+import { normalizePhone } from './guards.js?v=2';
 
 export const title = 'إكسيل وتقارير';
 

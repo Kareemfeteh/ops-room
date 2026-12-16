@@ -1,18 +1,18 @@
 // الهيكل: يختار الوضع (تجربة / حقيقي)، يرسم الشاشة، اللوحة الجانبية، البحث، الصوت، والسحب والإفلات.
-import { CONFIG } from './config.js';
-import { esc, hm, dm, inMins } from './ui.js';
-import { icon } from './icons.js';
-import * as board from './views/board.js';
-import * as inbox from './views/inbox.js';
-import * as requests from './views/requests.js';
-import * as replacements from './views/replacements.js';
-import * as schedule from './views/schedule.js';
-import * as guards from './views/guards.js';
-import * as sites from './views/sites.js';
-import * as data from './views/data.js';
-import * as messages from './views/messages.js';
-import * as settings from './views/settings.js';
-import * as drawer from './views/drawer.js';
+import { CONFIG } from './config.js?v=2';
+import { esc, hm, dm, inMins } from './ui.js?v=2';
+import { icon } from './icons.js?v=2';
+import * as board from './views/board.js?v=2';
+import * as inbox from './views/inbox.js?v=2';
+import * as requests from './views/requests.js?v=2';
+import * as replacements from './views/replacements.js?v=2';
+import * as schedule from './views/schedule.js?v=2';
+import * as guards from './views/guards.js?v=2';
+import * as sites from './views/sites.js?v=2';
+import * as data from './views/data.js?v=2';
+import * as messages from './views/messages.js?v=2';
+import * as settings from './views/settings.js?v=2';
+import * as drawer from './views/drawer.js?v=2';
 
 const VIEWS = { board, inbox, requests, replacements, schedule, guards, sites, data, messages, settings };
 const NAV = [
@@ -22,7 +22,7 @@ const NAV = [
 ];
 
 const live = Boolean(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
-const { api } = live ? await import('./api/supabase.js') : await import('./api/mock.js');
+const { api } = live ? await import('./api/supabase.js?v=2') : await import('./api/mock.js?v=2');
 
 const root = document.getElementById('app');
 const store = {
@@ -124,7 +124,7 @@ function render() {
       <div class="logo"><div class="badge">${icon('shield')}</div>
         <div><div class="brand">${esc(CONFIG.companyName)}</div><div class="brand-sub">${esc(ctx.data.settings.region_name || 'التجمع الخامس')}</div></div></div>
       <nav class="nav">${nav}</nav>
-      <div class="foot">${esc(ctx.user?.name || '')}<br>${live ? 'متصل بالسيرفر' : 'وضع تجربة: بيانات وهمية'}</div>
+      <div class="foot">${esc(ctx.user?.name || '')}<br>${live ? 'متصل بالسيرفر' : 'وضع تجربة: بيانات وهمية'}<br>إصدار 2</div>
     </aside>
     <main class="main">
       <div class="topbar">

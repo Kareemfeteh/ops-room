@@ -1,6 +1,6 @@
 // الإعدادات: الأوقات، الردود، المالك والملخص
-import { esc, localPhone } from '../ui.js';
-import { normalizePhone } from './guards.js';
+import { esc, localPhone } from '../ui.js?v=2';
+import { normalizePhone } from './guards.js?v=2';
 
 export const title = 'الإعدادات';
 

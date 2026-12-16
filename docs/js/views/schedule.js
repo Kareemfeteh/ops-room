@@ -1,7 +1,7 @@
 // الجدول: الجدول الأسبوعي الثابت (بيولّد الشيفتات لوحده)، وعرض يوم بيوم، وشيفت إضافي لمرة واحدة
-import { esc, span, pill, opts, isoDate } from '../ui.js';
-import { icon } from '../icons.js';
-import { siteCheck } from './shared.js';
+import { esc, span, pill, opts, isoDate } from '../ui.js?v=2';
+import { icon } from '../icons.js?v=2';
+import { siteCheck } from './shared.js?v=2';
 
 export const title = 'الجدول';
 const T = (x) => new Date(x).getTime();

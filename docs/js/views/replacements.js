@@ -1,7 +1,7 @@
 // البدلاء: مين اتعرض عليه، رد بإيه، وتقدر تختار بنفسك
-import { esc, span, hm, dm, mins, badge, REPL_STATUS, OFFER_STATUS, channelLabel, tel } from '../ui.js';
-import { icon } from '../icons.js';
-import { reqTags } from './sites.js';
+import { esc, span, hm, dm, mins, badge, REPL_STATUS, OFFER_STATUS, channelLabel, tel } from '../ui.js?v=2';
+import { icon } from '../icons.js?v=2';
+import { reqTags } from './sites.js?v=2';
 
 export const title = 'البدلاء';
 const T = (x) => new Date(x).getTime();

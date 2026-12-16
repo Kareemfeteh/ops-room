@@ -1,5 +1,5 @@
 // محتاج تدخلك: طوارئ، رنّتين، رسايل مش مفهومة، مفيش بديل، بلّغ العميل
-import { esc, span, ago, tel, badge, INBOX_KIND, hm, pill } from '../ui.js';
+import { esc, span, ago, tel, badge, INBOX_KIND, hm, pill } from '../ui.js?v=2';
 
 export const title = 'محتاج تدخلك';
 

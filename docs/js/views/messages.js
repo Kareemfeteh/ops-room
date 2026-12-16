@@ -1,5 +1,5 @@
 // الرسايل: سجل كل اللي دخل وطلع. في وضع التجربة فيه محاكي تبعت منه كأنك فرد.
-import { esc, hm, dm, opts, channelLabel } from '../ui.js';
+import { esc, hm, dm, opts, channelLabel } from '../ui.js?v=2';
 
 export const title = 'الرسايل';
 

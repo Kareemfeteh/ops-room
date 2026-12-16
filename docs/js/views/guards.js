@@ -1,8 +1,8 @@
 // الأفراد: البيانات الأساسية، المؤهل والتجنيد والسن والفيش، التفضيلات، وقايمة الأماكن اللي ينفع يروحها
-import { esc, tel, channelLabel, dm, isoDate } from '../ui.js';
-import { icon } from '../icons.js';
-import { EDUCATION, MILITARY, eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js';
-import { csv, formList, siteCheck, linkOf } from './shared.js';
+import { esc, tel, channelLabel, dm, isoDate } from '../ui.js?v=2';
+import { icon } from '../icons.js?v=2';
+import { EDUCATION, MILITARY, eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=2';
+import { csv, formList, siteCheck, linkOf } from './shared.js?v=2';
 
 export const title = 'الأفراد';
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];

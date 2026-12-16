@@ -1,8 +1,8 @@
 // اللوحة الجانبية: تفاصيل موقع، ملف فرد، أو اختيار بديل لشيفت
-import { esc, hm, dm, span, pill, tel, localPhone, channelLabel, badge, REPL_STATUS } from '../ui.js';
-import { icon } from '../icons.js';
-import { eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js';
-import { todaysAssignments, siteCheck, qualifiedFor, replacementFor, pendingOfferFor } from './shared.js';
+import { esc, hm, dm, span, pill, tel, localPhone, channelLabel, badge, REPL_STATUS } from '../ui.js?v=2';
+import { icon } from '../icons.js?v=2';
+import { eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=2';
+import { todaysAssignments, siteCheck, qualifiedFor, replacementFor, pendingOfferFor } from './shared.js?v=2';
 
 const T = (x) => new Date(x).getTime();
 
