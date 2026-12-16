@@ -1,6 +1,6 @@
 // سجل القرارات: كل حاجة الإدارة عملتها في اللوحة، مين وإمتى
-import { esc, hm, dm, isoDate } from '../ui.js?v=4';
-import { icon } from '../icons.js?v=4';
+import { esc, hm, dm, isoDate } from '../ui.js?v=5';
+import { icon } from '../icons.js?v=5';
 
 export const title = 'سجل القرارات';
 

@@ -1,5 +1,5 @@
 // سجل قرارات الإدارة: كل عملية في اللوحة بتتكتب بجملة مفهومة (مين اتعمل له إيه)
-import { STATUS, REQ_KIND, hm, dm } from './ui.js?v=4';
+import { STATUS, REQ_KIND, hm, dm } from './ui.js?v=5';
 
 const G = (ctx, id) => ctx.idx.guard.get(id)?.name || 'فرد';
 const S = (ctx, id) => ctx.idx.site.get(id)?.name || 'موقع';

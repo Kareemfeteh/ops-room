@@ -1,8 +1,8 @@
 // الأفراد: البيانات الأساسية، المؤهل والتجنيد والسن والفيش، التفضيلات، وقايمة الأماكن اللي ينفع يروحها
-import { esc, tel, channelLabel, dm, isoDate } from '../ui.js?v=4';
-import { icon } from '../icons.js?v=4';
-import { EDUCATION, MILITARY, eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=4';
-import { csv, formList, siteCheck, linkOf } from './shared.js?v=4';
+import { esc, tel, channelLabel, dm, isoDate } from '../ui.js?v=5';
+import { icon } from '../icons.js?v=5';
+import { EDUCATION, MILITARY, eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=5';
+import { csv, formList, siteCheck, linkOf } from './shared.js?v=5';
 
 export const title = 'الأفراد';
 const DAYS = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
@@ -31,11 +31,11 @@ export function render(ctx, arg) {
   const chip = (k, l) => `<button class="chip ${f === k ? 'on' : ''}" data-act="gf" data-k="${k}">${l}</button>`;
   return `
     <div class="spread" style="margin-bottom:12px">
-      <div class="chips">${chip('all', 'الكل')}${chip('floater', 'بدلاء الراحات')}${chip('ring', 'بيرنّوا')}${chip('record', 'فيش محتاج تجديد')}${chip('off', 'موقوفين')}</div>
+      <div class="chips">${chip('all', 'الكل')}${chip('floater', 'بدلاء الراحات')}${chip('ring', 'من غير واتساب')}${chip('record', 'فيش محتاج تجديد')}${chip('off', 'موقوفين')}</div>
       <a class="btn primary" href="#/guards/new">${icon('user')} فرد جديد</a>
     </div>
     <div class="scroll-x"><table class="t">
-      <tr><th>الاسم</th><th>الرقم</th><th>القناة</th><th>المؤهل</th><th>التجنيد</th><th>السن</th><th>الفيش</th><th>الالتزام</th><th>ينفع يروح</th></tr>
+      <tr><th>الاسم</th><th>الرقم</th><th>الرسايل بتوصله</th><th>المؤهل</th><th>التجنيد</th><th>السن</th><th>الفيش</th><th>الالتزام</th><th>ينفع يروح</th></tr>
       ${list.map((g) => {
         const rec = recordStatus(g, now, months);
         const rel = reliability(g.id, ctx.data.assignments, now, ctx.data.settings.grace_minutes);
@@ -72,9 +72,9 @@ function editor(ctx, g) {
       <fieldset><legend>البيانات الأساسية</legend><div class="form-grid">
         <label class="f">الاسم<input type="text" name="name" required value="${esc(g?.name || '')}"></label>
         <label class="f">الموبايل<input type="text" name="phone" required value="${esc(g ? '0' + g.phone.slice(2) : '')}" placeholder="010xxxxxxxx" inputmode="tel" class="ltr"></label>
-        <label class="f">بيبلّغ التمام بـ<select name="channel">
+        <label class="f">الرسايل من النظام بتوصله على<select name="channel">
           <option value="whatsapp" ${g?.channel !== 'ring' ? 'selected' : ''}>واتساب</option>
-          <option value="ring" ${g?.channel === 'ring' ? 'selected' : ''}>رنّة أو SMS (من غير سمارت فون)</option></select></label>
+          <option value="ring" ${g?.channel === 'ring' ? 'selected' : ''}>SMS (موبايل عادي من غير واتساب)</option></select></label>
         <label class="f">الدور<select name="role">
           <option value="guard" ${g?.role !== 'supervisor' ? 'selected' : ''}>فرد</option>
           <option value="supervisor" ${g?.role === 'supervisor' ? 'selected' : ''}>مشرف</option></select></label>
@@ -84,7 +84,9 @@ function editor(ctx, g) {
       <div class="row" style="margin-top:10px">
         <label class="chk"><input type="checkbox" name="is_floater" ${g?.is_floater ? 'checked' : ''}> بديل راحات / بيطبّق في أكتر من مكان (بيوصله تكليف يومي)</label>
         <label class="chk"><input type="checkbox" name="active" ${!g || g.active ? 'checked' : ''}> شغال</label>
-      </div></fieldset>
+      </div>
+      <p class="muted small" style="margin:8px 0 0">${icon('check')} أي فرد يقدر يعمل التمام بأي طريقة في نفس الوقت: رسالة واتساب، أو SMS، أو رنّة على رقم التمام. الاختيار ده بيحدد بس رسايل النظام (عرض شيفت، تكليف) بتوصله على إيه.</p>
+      </fieldset>
 
       <fieldset><legend>المؤهل والتجنيد والسن والفيش</legend><div class="form-grid">
         <label class="f">المؤهل${select('education', EDUCATION, g?.education || 'diploma')}</label>

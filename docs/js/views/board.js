@@ -1,7 +1,7 @@
 // اللوحة: مستوى كل موقع، الورديات المكشوفة، الخط الزمني، الأحداث اللحظية، والبدلاء الفاضيين للسحب
-import { esc, hm, inMins, pill, channelLabel, dm, REPL_STATUS, badge, STATUS, span } from '../ui.js?v=4';
-import { icon } from '../icons.js?v=4';
-import { todaysAssignments, paperwork, replacementFor, pendingOfferFor, bench, dayBounds, siteGaps, upcomingGaps, PATTERNS } from './shared.js?v=4';
+import { esc, hm, inMins, pill, channelLabel, dm, REPL_STATUS, badge, STATUS, span } from '../ui.js?v=5';
+import { icon } from '../icons.js?v=5';
+import { todaysAssignments, paperwork, replacementFor, pendingOfferFor, bench, dayBounds, siteGaps, upcomingGaps, PATTERNS } from './shared.js?v=5';
 
 export const title = 'اللوحة';
 

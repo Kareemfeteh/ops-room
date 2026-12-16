@@ -1,7 +1,7 @@
 // الإعدادات: وضع المراقبة، الأوقات والقواعد، الخصومات، التمام المفاجئ، موبايل التمام، والمالك
-import { esc, localPhone } from '../ui.js?v=4';
-import { icon } from '../icons.js?v=4';
-import { normalizePhone } from './guards.js?v=4';
+import { esc, localPhone } from '../ui.js?v=5';
+import { icon } from '../icons.js?v=5';
+import { normalizePhone } from './guards.js?v=5';
 
 export const title = 'الإعدادات';
 

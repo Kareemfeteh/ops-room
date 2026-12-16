@@ -139,7 +139,7 @@ begin
     select * into site_row from sites where landline = p_phone;
     if found then
       update surprise_checks set status = 'passed', responded_at = p_at
-       where site_id = site_row.id and status = 'pending' and method = 'landline'
+       where site_id = site_row.id and status = 'pending'
       returning guard_id into v_assignment;
       if v_assignment is not null then
         insert into messages (direction, channel, phone, guard_id, body, intent, created_at)
@@ -544,7 +544,7 @@ begin
   update replacement_requests set attempts = attempts + 1 where id = r.id;
   perform queue_message(p_guard,
     'فاضي تمسك شيفت في ' || st.name || ' من ' || cairo_hm(a.starts_at) || ' لـ ' || cairo_hm(a.ends_at) || '؟'
-    || case when v_ch = 'ring' then ' لو موافق رن على رقم العمليات.' else ' رد بـ «موافق» أو «لا».' end,
+    || ' رد بـ «موافق» أو «لا»، أو رن على رقم العمليات لو موافق.',
     'shift_offer', jsonb_build_array(st.name, cairo_hm(a.starts_at), cairo_hm(a.ends_at)));
   return v_offer;
 end $$;
@@ -712,6 +712,15 @@ begin
   end if;
 end $$;
 
+-- أي رد ينفع: لوكيشن من الواتساب أو رنّة من تليفون الموقع
+create or replace function surprise_text(p_method text, p_landline boolean) returns text
+language sql immutable as $$
+  select case
+    when p_method = 'location' and p_landline then 'تمام مفاجئ: ابعت اللوكيشن بتاعك دلوقتي من الواتساب، أو رن من تليفون الموقع.'
+    when p_method = 'location' then 'تمام مفاجئ: ابعت اللوكيشن بتاعك دلوقتي من الواتساب.'
+    else 'تمام مفاجئ: رن دلوقتي من تليفون الموقع.' end
+$$;
+
 create or replace function send_surprise(p_assignment uuid, p_at timestamptz default now()) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare a assignments; st sites; g guards; s settings; v_id uuid; v_method text;
@@ -721,16 +730,13 @@ begin
   select * into g from guards where id = a.guard_id;
   select * into s from settings where id = 1;
   v_method := case when g.channel = 'whatsapp' then 'location' else 'landline' end;
-  if v_method = 'landline' and st.landline is null then raise exception 'الفرد ده بيرن، والموقع مفيهوش تليفون أرضي'; end if;
+  if v_method = 'landline' and st.landline is null then raise exception 'الفرد ده معهوش واتساب، والموقع مفيهوش تليفون أرضي'; end if;
   update surprise_checks set status = 'failed' where assignment_id = a.id and status = 'pending';
   insert into surprise_checks (assignment_id, guard_id, site_id, method, sent_at, deadline)
   values (a.id, g.id, st.id, v_method, p_at, p_at + make_interval(mins => s.surprise_timeout_minutes)) returning id into v_id;
   perform queue_message(g.id,
-    case when v_method = 'location' then 'تمام مفاجئ: ابعت اللوكيشن بتاعك دلوقتي من الواتساب.'
-         else 'تمام مفاجئ: رن دلوقتي من تليفون الموقع.' end,
-    'request_update',
-    jsonb_build_array(case when v_method = 'location' then 'تمام مفاجئ: ابعت اللوكيشن بتاعك دلوقتي.'
-                           else 'تمام مفاجئ: رن دلوقتي من تليفون الموقع.' end));
+    surprise_text(v_method, st.landline is not null), 'request_update',
+    jsonb_build_array(surprise_text(v_method, st.landline is not null)));
   return v_id;
 end $$;
 

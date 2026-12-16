@@ -1,6 +1,6 @@
 // حسابات بتستخدمها أكتر من شاشة
-import { isoDate } from '../ui.js?v=4';
-import { siteReasons, recordStatus } from '../domain/eligibility.js?v=4';
+import { isoDate } from '../ui.js?v=5';
+import { siteReasons, recordStatus } from '../domain/eligibility.js?v=5';
 
 const T = (x) => new Date(x).getTime();
 

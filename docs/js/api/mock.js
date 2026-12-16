@@ -1,7 +1,7 @@
 // وضع التجربة: نفس قواعد الداتابيز (002_functions.sql) بس شغالة في المتصفح ببيانات وهمية.
 // بيتحفظ في localStorage، وفيه ساعة وهمية تقدّمها عشان تشوف الغياب والبدلاء.
-import { parseMessage } from '../domain/parser.js?v=4';
-import { siteReasons, reliability } from '../domain/eligibility.js?v=4';
+import { parseMessage } from '../domain/parser.js?v=5';
+import { siteReasons, reliability } from '../domain/eligibility.js?v=5';
 
 const KEY = 'ops-demo-v6';
 const listeners = new Set();
@@ -221,7 +221,7 @@ function handleRing(phone) {
   if (!g) {
     const st = S.sites.find((x) => x.landline && x.landline === phone);
     if (st) {
-      const sc = S.surprises.find((x) => x.site_id === st.id && x.status === 'pending' && x.method === 'landline');
+      const sc = S.surprises.find((x) => x.site_id === st.id && x.status === 'pending');
       if (sc) { Object.assign(sc, { status: 'passed', responded_at: ISO(at) }); log('in', 'ring', phone, sc.guard_id, 'رنّة من تليفون الموقع (تمام مفاجئ)', 'surprise_ok'); return 'surprise_passed'; }
       const a = S.assignments.filter((x) => x.site_id === st.id && ['scheduled', 'late', 'absent'].includes(x.status)
         && at >= T(x.starts_at) - s.checkin_window_before_minutes * MIN && at <= T(x.ends_at))
@@ -398,7 +398,7 @@ function sendOffer(r, guardId, mins, source = 'system') {
   S.offers.push({ id: uid(), request_id: r.id, guard_id: guardId, status: 'pending', sent_at: ISO(at), expires_at: ISO(at + mins * MIN), responded_at: null, source });
   r.attempts += 1;
   queueMessage(guardId, `فاضي تمسك شيفت في ${st.name} من ${hm(T(a.starts_at))} لـ ${hm(T(a.ends_at))}؟`
-    + (g.channel === 'ring' ? ' لو موافق رن على رقم العمليات.' : ' رد بـ «موافق» أو «لا».'), 'shift_offer');
+    + ' رد بـ «موافق» أو «لا»، أو رن على رقم العمليات لو موافق.', 'shift_offer');
 }
 
 function offerNext(reqId) {
@@ -488,11 +488,13 @@ function evaluate() {
 function sendSurprise(aid) {
   const a = asg(aid), st = site(a.site_id), g = G(a.guard_id), at = now();
   const method = g.channel === 'whatsapp' ? 'location' : 'landline';
-  if (method === 'landline' && !st.landline) throw new Error('الفرد ده بيرن، والموقع مفيهوش تليفون أرضي');
+  if (method === 'landline' && !st.landline) throw new Error('الفرد ده معهوش واتساب، والموقع مفيهوش تليفون أرضي');
   S.surprises.filter((x) => x.assignment_id === aid && x.status === 'pending').forEach((x) => { x.status = 'failed'; });
   S.surprises.push({ id: uid(), assignment_id: aid, guard_id: g.id, site_id: st.id, method, status: 'pending',
     sent_at: ISO(at), deadline: ISO(at + set().surprise_timeout_minutes * MIN), responded_at: null });
-  queueMessage(g.id, method === 'location' ? 'تمام مفاجئ: ابعت اللوكيشن بتاعك دلوقتي من الواتساب.' : 'تمام مفاجئ: رن دلوقتي من تليفون الموقع.', 'request_update');
+  queueMessage(g.id, method === 'location'
+    ? `تمام مفاجئ: ابعت اللوكيشن بتاعك دلوقتي من الواتساب${st.landline ? '، أو رن من تليفون الموقع' : ''}.`
+    : 'تمام مفاجئ: رن دلوقتي من تليفون الموقع.', 'request_update');
 }
 function heartbeat() {
   const d = S.device;

@@ -78,7 +78,8 @@ export function mins(ms) { const m = Math.round(ms / 60000); return m <= 0 ? 'خ
 export const money = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US') + ' ج');
 export const tel = (phone) => (phone ? `<a href="tel:+${esc(phone)}">${esc(localPhone(phone))}</a>` : '');
 export const localPhone = (p) => (p && p.startsWith('20') ? '0' + p.slice(2) : p || '');
-export const channelLabel = (c) => (c === 'ring' ? 'رنّة' : 'واتساب');
+// القناة = النظام بيبعتله على إيه. التمام بيتقبل من الكل بأي طريقة (رسالة واتساب، SMS، رنّة).
+export const channelLabel = (c) => (c === 'ring' ? 'موبايل عادي' : 'واتساب');
 
 export function opts(list, selected, labelKey = 'name', valueKey = 'id', empty) {
   const head = empty != null ? `<option value="">${esc(empty)}</option>` : '';
