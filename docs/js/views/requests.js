@@ -1,5 +1,5 @@
 // الطلبات: سلف، إجازات، أسئلة المرتب. المدير يقرر، والنظام يرد على الفرد ويعمل حسابه.
-import { esc, ago, money, dm, badge, REQ_KIND, REQ_STATUS, tel, isoDate } from '../ui.js?v=5';
+import { esc, ago, money, dm, badge, REQ_KIND, REQ_STATUS, tel, isoDate } from '../ui.js?v=6';
 
 export const title = 'الطلبات';
 const T = (x) => new Date(x).getTime();

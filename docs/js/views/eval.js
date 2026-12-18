@@ -1,7 +1,7 @@
 // تقييم النظام: هل النظام فهم الرسايل صح؟ غطّى الغياب لوحده؟ جاهز نقفل وضع المراقبة؟
-import { esc, hm, dm, INTENT } from '../ui.js?v=5';
-import { icon } from '../icons.js?v=5';
-import { deviceState } from './shared.js?v=5';
+import { esc, hm, dm, INTENT } from '../ui.js?v=6';
+import { icon } from '../icons.js?v=6';
+import { deviceState } from './shared.js?v=6';
 
 export const title = 'تقييم النظام';
 const T = (x) => new Date(x).getTime();

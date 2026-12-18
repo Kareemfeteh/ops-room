@@ -1,7 +1,7 @@
 // الجدول والفرق: فريق كل موقع بالترتيب على ورديات الموقع (24 / 12 / 8 ساعات)، أيام ثابتة أو دورة شغل وراحة، وعرض يوم بيوم
-import { esc, span, pill, opts, isoDate, hm, t12, tspan } from '../ui.js?v=5';
-import { icon } from '../icons.js?v=5';
-import { siteCheck, PATTERNS, slotTimes, daysBadge, siteGaps } from './shared.js?v=5';
+import { esc, span, pill, opts, isoDate, hm, t12, tspan } from '../ui.js?v=6';
+import { icon } from '../icons.js?v=6';
+import { siteCheck, PATTERNS, slotTimes, daysBadge, siteGaps } from './shared.js?v=6';
 
 export const title = 'الجدول والفرق';
 const T = (x) => new Date(x).getTime();

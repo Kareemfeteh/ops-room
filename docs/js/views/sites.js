@@ -1,9 +1,9 @@
 // المواقع وشروطها: تصريح، مؤهل، تجنيد، سن، فيش
-import { esc, localPhone, t12 } from '../ui.js?v=5';
-import { icon } from '../icons.js?v=5';
-import { EDUCATION, eduLabel } from '../domain/eligibility.js?v=5';
-import { qualifiedFor, csv, PATTERNS, slotTimes } from './shared.js?v=5';
-import { normalizePhone } from './guards.js?v=5';
+import { esc, localPhone, t12 } from '../ui.js?v=6';
+import { icon } from '../icons.js?v=6';
+import { EDUCATION, eduLabel } from '../domain/eligibility.js?v=6';
+import { qualifiedFor, csv, PATTERNS, slotTimes } from './shared.js?v=6';
+import { normalizePhone } from './guards.js?v=6';
 
 export const title = 'المواقع';
 

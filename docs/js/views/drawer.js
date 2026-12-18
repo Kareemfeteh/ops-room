@@ -1,9 +1,9 @@
 // اللوحة الجانبية: تفاصيل موقع، ملف فرد، أو اختيار بديل لشيفت
-import { esc, hm, dm, span, pill, tel, localPhone, channelLabel, badge, REPL_STATUS , tspan } from '../ui.js?v=5';
-import { icon } from '../icons.js?v=5';
-import { eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=5';
-import { todaysAssignments, siteCheck, qualifiedFor, replacementFor, pendingOfferFor, PATTERNS, slotTimes, daysBadge, deviceState } from './shared.js?v=5';
-import { NAV } from '../nav.js?v=5';
+import { esc, hm, dm, span, pill, tel, localPhone, channelLabel, badge, REPL_STATUS , tspan } from '../ui.js?v=6';
+import { icon } from '../icons.js?v=6';
+import { eduLabel, milLabel, ageOf, recordStatus, reliability } from '../domain/eligibility.js?v=6';
+import { todaysAssignments, siteCheck, qualifiedFor, replacementFor, pendingOfferFor, PATTERNS, slotTimes, daysBadge, deviceState } from './shared.js?v=6';
+import { NAV } from '../nav.js?v=6';
 
 const T = (x) => new Date(x).getTime();
 

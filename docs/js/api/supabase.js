@@ -1,6 +1,6 @@
 // الوضع الحقيقي: نفس شكل mock.js، بس البيانات والقواعد في Supabase.
 // الصلاحيات بتتطبق في الداتابيز (RLS)، فاللوحة مابتقررش حاجة لوحدها.
-import { CONFIG } from '../config.js?v=5';
+import { CONFIG } from '../config.js?v=6';
 
 let sb = null;
 let me = null;

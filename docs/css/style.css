@@ -421,3 +421,26 @@ body { background-color: var(--bg);
 .search input[type=search]::-webkit-search-cancel-button { margin: 0; }
 @media (max-width: 900px) { .search input[type=search] { width: 150px; } }
 .tr { direction: rtl; } .tr bdi { unicode-bidi: isolate; direction: rtl; }
+
+/* ===== شريط التمرير (النزول والطلوع) بشكل الغرفة ===== */
+:root { --sb-track: #0d1524; --sb-thumb: #34486b; --sb-thumb-hover: #d6a840; }
+[data-theme=light] { --sb-track: #dde3ec; --sb-thumb: #a9b4c6; --sb-thumb-hover: #9c710d; }
+/* فايرفوكس بس (كروم وإيدج وسفاري بياخدوا الشكل اللي تحت، ولو اتحط ده هيلغيه) */
+@supports (-moz-appearance: none) {
+  html { scrollbar-color: var(--sb-thumb) var(--sb-track); scrollbar-width: thin; }
+  * { scrollbar-color: var(--sb-thumb) transparent; scrollbar-width: thin; }
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--sb-track); }
+::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 10px; border: 2px solid var(--sb-track); min-height: 40px; }
+::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); }
+::-webkit-scrollbar-thumb:active { background: var(--gold); }
+::-webkit-scrollbar-corner { background: var(--sb-track); }
+::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+/* الصناديق الداخلية (الأحداث، اللوحة الجانبية، الجداول): أرفع ومن غير خلفية */
+.feed .fl::-webkit-scrollbar, .drawer::-webkit-scrollbar, .scroll-x::-webkit-scrollbar, .results::-webkit-scrollbar, .chips::-webkit-scrollbar { width: 6px; height: 6px; }
+.feed .fl::-webkit-scrollbar-track, .drawer::-webkit-scrollbar-track, .scroll-x::-webkit-scrollbar-track, .results::-webkit-scrollbar-track, .chips::-webkit-scrollbar-track { background: transparent; }
+.feed .fl::-webkit-scrollbar-thumb, .drawer::-webkit-scrollbar-thumb, .scroll-x::-webkit-scrollbar-thumb, .results::-webkit-scrollbar-thumb, .chips::-webkit-scrollbar-thumb { border: 0; background: var(--sb-thumb); }
+.feed .fl::-webkit-scrollbar-thumb:hover, .drawer::-webkit-scrollbar-thumb:hover, .scroll-x::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); }
+.feed .fl { scrollbar-gutter: stable; }
+.nav, .bnav { scrollbar-width: none; }
